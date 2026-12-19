@@ -1,0 +1,9 @@
+{
+  "address": {
+    "city": "Шумськ",
+    "street": "Котляревського",
+    "house": "5-А"
+  },
+  "vapidPublicKey": "BHu3Z0EUKNhdbI_JV1slwzYk9-Ep2y-Rinn8Id-WCDmDEcIH2jkmGRGrePzM9BkI0kPcF0vdhRIK8WjLljtwzxo",
+  "vapidSubject": "https://github.com/NazarGru/svitlo-vdoma"
+}
