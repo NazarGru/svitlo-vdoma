@@ -147,6 +147,8 @@ async function check() {
     if (!same) changedAny = true;
     const mine = subs.filter(s => s.group === g);
     if (!prev || !mine.length) continue;
+    // Графік їде разом зі сповіщенням: сторінка показує його одразу, не чекаючи, поки оновиться GitHub Pages.
+    const sched = { group: g, days, updated: groups[g].updated };
     const changed = [];
     if (days[today] && pd[today] && days[today] !== pd[today]) changed.push("today");
     if (days[tomorrow] && !pd[tomorrow]) changed.push("tomorrow-new");
@@ -156,9 +158,9 @@ async function check() {
       if (changed.includes("today")) lines.push("Сьогодні: " + (offRanges(days[today]).join(", ") || "без вимкнень"));
       if (changed.some(c => c.startsWith("tomorrow"))) lines.push("Завтра: " + (offRanges(days[tomorrow]).join(", ") || "без вимкнень"));
       console.log("Черга", g, "графік змінився:", changed.join(", "));
-      gone.push(...await pushTo(mine, { title: changed.length === 1 && changed[0] === "tomorrow-new" ? "Опубліковано графік на завтра" : "Графік оновився", body: lines.join("\n") + `\nЧерга ${g}`, tag: "svitlo-change" }));
+      gone.push(...await pushTo(mine, { title: changed.length === 1 && changed[0] === "tomorrow-new" ? "Опубліковано графік на завтра" : "Графік оновився", body: lines.join("\n") + `\nЧерга ${g}`, tag: "svitlo-change", sched }));
     }
-    for (const [key, msg] of transitions(g, today, days, sent)) { console.log("Черга", g, msg.title); gone.push(...await pushTo(mine, msg)); sent[key] = new Date().toISOString(); }
+    for (const [key, msg] of transitions(g, today, days, sent)) { console.log("Черга", g, msg.title); gone.push(...await pushTo(mine, { ...msg, sched })); sent[key] = new Date().toISOString(); }
   }
   if (gone.length || upgraded) { if (gone.length) console.log("Прибираю підписки, що більше не діють:", gone.length); writeJSON(SUBS_FILE, subs.filter(s => !gone.includes(s.endpoint))); }
   const next = { updated: changedAny || !prev?.updated ? new Date().toISOString() : prev.updated, city: addr.city, defaultGroup: defGroup, groups, sent };
