@@ -6,5 +6,14 @@
       "auth": "mI92ICYgGVw_mr68QWrOPg"
     },
     "group": "1.1"
+  },
+  {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/cUEHMV4xbG4:APA91bGeex83XzxmqyuhJAyKkOoOZabmOPUDfkaJoq7yIKVEqvwXhvi8ogxqk94MCE48zxbN4T1xvBd0KQu9PZ6juk2h8IXQC2hbBAiAQsi7nSFs1fycQcS3lloLvSIdsTNhMoyErmBk",
+    "keys": {
+      "p256dh": "BDWLf-kZ5TMO4cfTNqn3JLSExckzfd40MhPl2K8otVeITvPF2JOD2iuwTLoulDf2X3gtWD28ABiTHR06S2jZMR4",
+      "auth": "2ozlkPSHevFT1q6U-lH_Gw"
+    },
+    "group": "1.1",
+    "address": "вул. Котляревського 5-А"
   }
 ]
