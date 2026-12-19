@@ -7,7 +7,7 @@
 const DEFAULT = { cityName: "Шумськ", streetName: "Котляревського", house: "5-А" };
 // Звідки скрипт сам оновлюється (раз на кілька годин). Нова версія = інший VERSION у файлі на GitHub.
 const UPDATE_URL = "https://raw.githubusercontent.com/NazarGru/svitlo-vdoma/main/Svitlo-vdoma.js";
-const VERSION = "2026-12-19.3";
+const VERSION = "2026-12-19.4";
 const SHORT_V = "в." + VERSION.split(".").pop();
 const REFRESH_MINUTES = 15;
 const WARN_MINUTES = 15; // за скільки хвилин попереджати про вимкнення
@@ -141,7 +141,7 @@ function nextLine(v) {
   if (v.code == null) return "графіка на сьогодні немає";
   if (v.next == null) return "до кінця доби";
   const to = v.seq[v.next];
-  return (to === 0 ? "увімкнення о " : "вимкнення о ") + when(v.next);
+  return (to === 0 ? "увімкнення о " : to === 1 ? "вимкнення о " : v.code === 1 ? "можливе увімкнення о " : "можливе вимкнення о ") + when(v.next);
 }
 const stateText = v => (v.code == null ? "Без графіка" : STATE[v.code]);
 const tomorrowLine = v => {
