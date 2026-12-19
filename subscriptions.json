@@ -4,6 +4,7 @@
     "keys": {
       "p256dh": "BMV9kBkxxm-eKfsYyUq5yqKmqfLgH-BIwb3PPoxmcWHVaRiKPuE7AvcerKqf2FXVUXyFNHTEUAyzvXcwKcAlfDA",
       "auth": "mI92ICYgGVw_mr68QWrOPg"
-    }
+    },
+    "group": "1.1"
   }
 ]
