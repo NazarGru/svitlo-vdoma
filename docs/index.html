@@ -49,17 +49,42 @@ h1{font-size:15px;font-weight:600;color:var(--gray);margin:0}
 .btn.q{background:transparent;color:var(--ink);border:1px solid #ffffff40}
 code{display:block;font-size:11px;word-break:break-all;color:var(--muted);margin-top:8px;max-height:60px;overflow:hidden}
 .foot{color:var(--muted);font-size:13px;margin-top:24px}
+.addrbtn{display:inline-flex;align-items:center;gap:6px;margin-top:6px;min-height:36px;padding:0 12px;border-radius:10px;border:1px solid #ffffff33;background:transparent;color:var(--ink);font:inherit;font-size:15px}
+.picker{background:var(--card);border-radius:16px;padding:14px;margin-top:12px}
+.picker[hidden]{display:none}
+.picker label{display:block;color:var(--gray);font-size:14px;margin:8px 0 4px}
+.picker select{width:100%;min-height:44px;border-radius:10px;border:1px solid #ffffff33;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;padding:0 10px}
+.picker .row{display:flex;gap:8px;margin-top:12px}
+.picker .row .btn{margin-top:0}
+.warn{color:#FFB340}
+.badge{display:inline-block;margin-top:8px;padding:3px 9px;border-radius:8px;background:#ffffff1a;color:var(--gray);font-size:13px;font-weight:600}
+.badge.off{background:#FF9F0A38;color:#FFB340}
+.badge:empty{display:none}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.refresh{width:44px;height:44px;border-radius:12px;border:1px solid #ffffff33;background:transparent;color:var(--ink);font-size:22px;line-height:1;flex:none}
+.refresh.spin span{display:inline-block;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.refresh.spin span{animation:none}}
 .foot a{color:var(--gray)}
 </style>
 </head>
 <body>
 <main>
-  <h1>Світло вдома</h1>
+  <div class="top"><h1>Світло вдома</h1><button class="refresh" id="refresh" aria-label="Оновити графік"><span>↻</span></button></div>
   <div class="addr" id="addr">Завантажую графік…</div>
+  <button class="addrbtn" id="addrBtn" aria-expanded="false">📍 <span id="addrLabel">Адреса</span> · змінити</button>
+  <div class="picker" id="picker" hidden>
+    <label for="selStreet">Вулиця (Шумськ)</label>
+    <select id="selStreet"></select>
+    <label for="selHouse">Будинок</label>
+    <select id="selHouse"></select>
+    <div class="row"><button class="btn" id="saveAddr">Зберегти</button><button class="btn q" id="cancelAddr">Скасувати</button></div>
+  </div>
 
   <section class="hero">
     <div class="state" id="state">—</div>
     <div class="next" id="next"></div>
+    <div class="badge" id="badge" role="status"></div>
     <div class="upd" id="upd"></div>
   </section>
 
@@ -94,21 +119,45 @@ const hm = s => s >= 48 ? "24:00" : String(Math.floor(s / 2)).padStart(2, "0") +
 const dur = n => n === 1 ? "30 хв" : (n % 2 ? (n - 1) / 2 + ",5" : n / 2) + " год";
 const sayDate = k => { const [y, m, d] = k.split("-").map(Number); return new Intl.DateTimeFormat("uk-UA", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, d))); };
 const STATE = ["Світло є", "Світла немає", "Перемикання"];
-let data = null, day = "today";
+let data = null, addrs = null, day = "today";
+const DEFAULT = { street: "Котляревського", house: "5-А" };
+let place = null; try { place = JSON.parse(localStorage.getItem("svitlo-addr") || "null"); } catch {}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const shortStreet = n => String(n).replace(/^вул\.\s*/, "");
+function defaultPlace() {
+  if (!addrs) return null;
+  const st = addrs.streets.find(s => shortStreet(s.name) === DEFAULT.street);
+  const h = st?.houses.find(x => x[0] === DEFAULT.house);
+  return st && h ? { streetId: st.id, street: st.name, house: h[0], group: h[1] } : null;
+}
+// Черга береться зі свіжого списку адрес, на випадок якщо обленерго її змінить.
+function currentPlace() {
+  const p = place ?? defaultPlace();
+  if (p && addrs) { const h = addrs.streets.find(s => String(s.id) === String(p.streetId))?.houses.find(x => x[0] === p.house); if (h) p.group = h[1]; }
+  return p;
+}
 
 function render() {
   const today = ymd(new Date()), tomorrow = shiftDay(today, 1), i = Math.min(47, Math.floor(minuteNow() / 30));
   $("dToday").textContent = sayDate(today); $("dTomorrow").textContent = sayDate(tomorrow);
   $("tToday").setAttribute("aria-pressed", day === "today"); $("tTomorrow").setAttribute("aria-pressed", day === "tomorrow");
   if (!data) return;
-  $("addr").textContent = `${data.address} · черга ${data.group}`;
-  const a = data.days?.[today], b = data.days?.[tomorrow];
+  const p = currentPlace(), g = p?.group ?? data.defaultGroup ?? data.group;
+  $("addrLabel").textContent = p ? `${shortStreet(p.street)} ${p.house}` : "Адреса";
+  $("addr").textContent = `${data.city ?? "Шумськ"} · черга ${g ?? "—"}`;
+  const gd = data.groups ? data.groups[g] : { days: data.days, updated: data.updated };
+  const a = gd?.days?.[today], b = gd?.days?.[tomorrow];
   const seq = [...(a ? a.split("").map(Number) : Array(48).fill(null)), ...(b ? b.split("").map(Number) : Array(48).fill(null))];
   const code = seq[i];
   let j = i + 1; while (j < 96 && seq[j] === code) j++;
   const st = $("state"); st.textContent = code == null ? "Графіка немає" : STATE[code]; st.className = "state" + (code === 0 ? " on" : "");
   $("next").textContent = code == null ? "" : j >= 96 || seq[j] == null ? "до кінця доби" : (seq[j] === 0 ? "увімкнення о " : seq[j] === 1 ? "вимкнення о " : code === 1 ? "можливе увімкнення о " : "можливе вимкнення о ") + (j >= 48 ? "завтра " : "") + hm(j % 48);
-  if (data.updated) $("upd").textContent = "Графік востаннє змінювався " + new Intl.DateTimeFormat("uk-UA", { timeZone: TZ, day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(data.updated));
+  const tf = o => new Intl.DateTimeFormat("uk-UA", { timeZone: TZ, ...o });
+  const hhmm = d => tf({ hour: "2-digit", minute: "2-digit" }).format(d);
+  const bd = $("badge");
+  bd.textContent = loadFailed ? "немає зв'язку" + (checkedAt ? " · дані з " + hhmm(checkedAt) : "") : checkedAt ? "оновлено " + hhmm(checkedAt) : "";
+  bd.className = "badge" + (loadFailed ? " off" : "");
+  $("upd").textContent = gd?.updated ? "Графік змінювався " + tf({ day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(gd.updated)) : "";
 
   const str = day === "today" ? a : b, isToday = day === "today";
   const grid = $("grid"), list = $("list");
@@ -134,11 +183,41 @@ function render() {
     : `<li class="empty">${isToday ? "Більше вимкнень сьогодні немає" : "Вимкнень не заплановано"}</li>`;
 }
 
+let checkedAt = null, loadFailed = false;
 async function load() {
-  try { const r = await fetch("schedule.json?t=" + Date.now(), { cache: "no-store" }); if (r.ok) data = await r.json(); } catch {}
+  try { const r = await fetch("schedule.json?t=" + Date.now(), { cache: "no-store" }); if (r.ok) { data = await r.json(); checkedAt = new Date(); loadFailed = false; } else loadFailed = true; } catch { loadFailed = true; }
+  if (!addrs) { try { const r = await fetch("addresses.json?t=" + Math.floor(Date.now() / 36e5)); if (r.ok) addrs = await r.json(); } catch {} }
   render();
 }
+// ---------- вибір адреси ----------
+function fillHouses() {
+  const st = addrs?.streets.find(s => String(s.id) === $("selStreet").value);
+  $("selHouse").innerHTML = (st?.houses ?? []).map(([h, g]) => `<option value="${esc(h)}"${g ? "" : " disabled"}>${esc(h)}${g ? " · черга " + esc(g) : " · не входить у графік"}</option>`).join("");
+}
+$("addrBtn").onclick = () => {
+  if (!addrs) { alertNoAddr(); return; }
+  const p = currentPlace(), pk = $("picker");
+  $("selStreet").innerHTML = addrs.streets.map(s => `<option value="${esc(s.id)}">${esc(shortStreet(s.name))}</option>`).join("");
+  if (p) $("selStreet").value = String(p.streetId);
+  fillHouses(); if (p) $("selHouse").value = p.house;
+  pk.hidden = false; $("addrBtn").setAttribute("aria-expanded", "true");
+};
+function alertNoAddr() { $("addrLabel").textContent = "список адрес ще завантажується…"; }
+$("selStreet").onchange = fillHouses;
+$("cancelAddr").onclick = () => { $("picker").hidden = true; $("addrBtn").setAttribute("aria-expanded", "false"); };
+$("saveAddr").onclick = () => {
+  const st = addrs.streets.find(s => String(s.id) === $("selStreet").value), h = st?.houses.find(x => x[0] === $("selHouse").value);
+  if (!st || !h || !h[1]) return;
+  const old = currentPlace();
+  place = { streetId: st.id, street: st.name, house: h[0], group: h[1] };
+  try { localStorage.setItem("svitlo-addr", JSON.stringify(place)); } catch {}
+  $("picker").hidden = true; $("addrBtn").setAttribute("aria-expanded", "false");
+  if (!old || String(old.streetId) !== String(place.streetId) || old.house !== place.house) { sent = false; try { localStorage.removeItem("svitlo-sent"); } catch {} addrChanged = true; }
+  render(); notifUI();
+};
+let addrChanged = false;
 $("tToday").onclick = () => { day = "today"; render(); };
+$("refresh").onclick = async () => { const b = $("refresh"); b.classList.add("spin"); b.disabled = true; await Promise.all([load(), new Promise(r => setTimeout(r, 600))]); b.classList.remove("spin"); b.disabled = false; };
 $("tTomorrow").onclick = () => { day = "tomorrow"; render(); };
 load(); setInterval(load, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
@@ -170,11 +249,12 @@ async function notifUI() {
     };
     return;
   }
-  const code = JSON.stringify(sub.toJSON());
+  const p = currentPlace();
+  const code = JSON.stringify({ subscription: sub.toJSON(), address: p ? { streetId: p.streetId, house: p.house } : null });
   const url = `https://github.com/${REPO}/issues/new?title=${encodeURIComponent("subscribe")}&body=${encodeURIComponent(code)}`;
   box.innerHTML = sent
     ? `<p>✅ Сповіщення увімкнені на цьому пристрої. Після надсилання підписки має прийти сповіщення «Сповіщення увімкнено».</p><a class="btn q" href="${url}" target="_blank" rel="noopener">Надіслати підписку ще раз</a>`
-    : `<p>Залишився один крок: передати підписку на сервер.</p><a class="btn" id="send" href="${url}" target="_blank" rel="noopener">Надіслати підписку (через GitHub)</a><p>Відкриється GitHub: натисніть «Create» або «Submit new issue». Без акаунта GitHub скопіюйте код і перешліть Назару.</p><button class="btn q" id="copy">Скопіювати код</button><code>${code.replace(/[<&]/g, "")}</code>`;
+    : `<p>${addrChanged ? '<span class="warn">Адресу змінено.</span> Надішліть підписку ще раз, щоб сповіщення йшли для нової черги.' : "Залишився один крок: передати підписку на сервер."}</p><p>Адреса: ${esc(p ? shortStreet(p.street) + " " + p.house + " · черга " + p.group : "за замовчуванням")}</p><a class="btn" id="send" href="${url}" target="_blank" rel="noopener">Надіслати підписку (через GitHub)</a><p>Відкриється GitHub: натисніть «Create» або «Submit new issue». Без акаунта GitHub скопіюйте код і перешліть Назару.</p><button class="btn q" id="copy">Скопіювати код</button><code>${code.replace(/[<&]/g, "")}</code>`;
   const s = $("send"); if (s) s.onclick = () => { try { localStorage.setItem("svitlo-sent", "1"); } catch {} setTimeout(notifUI, 1000); };
   const c = $("copy"); if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(code); c.textContent = "Скопійовано"; } catch { c.textContent = "Не вдалося скопіювати"; } };
 }
