@@ -81,6 +81,31 @@ async function pushAll(payload) {
   if (keep.length !== subs.length) writeJSON(SUBS_FILE, keep);
 }
 
+const minuteNow = () => { const p = {}; for (const x of new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(new Date())) p[x.type] = +x.value; return p.hour * 60 + p.minute; };
+const WARN = 15;   // за скільки хвилин попереджати
+const WINDOW = 20; // запуски йдуть раз на ~5 хв з затримками, тому вікно трохи ширше
+
+// Попередження і «вимкнули/увімкнули» за графіком. sent — що вже надіслано, щоб не дублювати.
+async function transitions(a, today, days, sent) {
+  const tomorrow = shiftDay(today, 1), nowMin = minuteNow();
+  const seq = [...(days[today] ?? "").padEnd(48, "?"), ...(days[tomorrow] ?? "").padEnd(48, "?")].map(c => (c === "?" ? null : +c));
+  const out = [];
+  for (let j = 1; j < 96; j++) {
+    const from = seq[j - 1], to = seq[j];
+    if (from == null || to == null || from === to) continue;
+    const delta = j * 30 - nowMin, day = j >= 48 ? tomorrow : today, key = `${day}-${j % 48}`;
+    let k = j; while (k < 96 && seq[k] === to) k++;
+    if (from === 0 && (to === 1 || to === 2) && delta > 0 && delta <= WINDOW && !sent[key + "-warn"])
+      out.push([key + "-warn", { title: to === 1 ? `Через ${delta} хв вимкнення світла` : `Через ${delta} хв можливе вимкнення`, body: `${to === 1 ? "О" : "З"} ${hm(j % 48)} за графіком · черга ${a.group}`, tag: "svitlo-soon" }]);
+    if (delta <= 0 && delta > -WINDOW && !sent[key + "-at"]) {
+      if (to === 1) out.push([key + "-at", { title: "Світло вимкнули", body: `За графіком до ${k >= 96 ? "кінця доби" : hm(k % 48)} · черга ${a.group}`, tag: "svitlo-now" }]);
+      if (to === 0) out.push([key + "-at", { title: "Світло увімкнули", body: `За графіком · черга ${a.group}`, tag: "svitlo-now" }]);
+    }
+  }
+  for (const [key, msg] of out) { console.log("Сповіщення:", msg.title); await pushAll(msg); sent[key] = new Date().toISOString(); }
+  return out.length > 0;
+}
+
 async function check() {
   const a = await resolveAddress(CONFIG.address);
   const { today, days } = await fetchDays(a);
@@ -88,20 +113,24 @@ async function check() {
   console.log("Адреса:", a.cityName, a.streetName, a.house, "черга", a.group, "| дні:", Object.keys(days).join(", ") || "немає");
   const prev = readJSON(SCHEDULE_FILE, null);
   const prevDays = prev?.days ?? {};
+  const sent = Object.fromEntries(Object.entries(prev?.sent ?? {}).filter(([k]) => k.slice(0, 10) >= shiftDay(today, -1)));
   const changed = [];
   if (prev && days[today] && prevDays[today] && days[today] !== prevDays[today]) changed.push("today");
   if (prev && days[tomorrow] && !prevDays[tomorrow]) changed.push("tomorrow-new");
   else if (prev && days[tomorrow] && prevDays[tomorrow] && days[tomorrow] !== prevDays[tomorrow]) changed.push("tomorrow");
   const same = prev && JSON.stringify(Object.fromEntries(Object.entries(prevDays).filter(([k]) => k >= today))) === JSON.stringify(days) && prev.group === a.group;
-  if (same) { console.log("Без змін"); return; }
-  writeJSON(SCHEDULE_FILE, { updated: new Date().toISOString(), address: `${a.cityName}, ${a.streetName} ${a.house}`, group: a.group, days });
-  console.log("Графік записано, зміни:", changed.join(", ") || "перший запис або новий день");
-  if (!changed.length) return;
-  const lines = [];
-  if (changed.includes("today")) lines.push("Сьогодні: " + (offRanges(days[today]).join(", ") || "без вимкнень"));
-  if (changed.some(c => c.startsWith("tomorrow"))) lines.push("Завтра: " + (offRanges(days[tomorrow]).join(", ") || "без вимкнень"));
-  const title = changed.length === 1 && changed[0] === "tomorrow-new" ? "Опубліковано графік на завтра" : "Графік оновився";
-  await pushAll({ title, body: lines.join("\n") + `\nЧерга ${a.group}`, tag: "svitlo-change" });
+  if (!same) console.log("Графік записано, зміни:", changed.join(", ") || "перший запис або новий день");
+  if (changed.length) {
+    const lines = [];
+    if (changed.includes("today")) lines.push("Сьогодні: " + (offRanges(days[today]).join(", ") || "без вимкнень"));
+    if (changed.some(c => c.startsWith("tomorrow"))) lines.push("Завтра: " + (offRanges(days[tomorrow]).join(", ") || "без вимкнень"));
+    const title = changed.length === 1 && changed[0] === "tomorrow-new" ? "Опубліковано графік на завтра" : "Графік оновився";
+    await pushAll({ title, body: lines.join("\n") + `\nЧерга ${a.group}`, tag: "svitlo-change" });
+  }
+  const sentSomething = prev ? await transitions(a, today, days, sent) : false;
+  const prunedSent = JSON.stringify(sent) !== JSON.stringify(prev?.sent ?? {});
+  if (same && !sentSomething && !prunedSent) { console.log("Без змін"); return; }
+  writeJSON(SCHEDULE_FILE, { updated: same ? prev.updated : new Date().toISOString(), address: `${a.cityName}, ${a.streetName} ${a.house}`, group: a.group, days, sent });
 }
 
 async function subscribe() {
