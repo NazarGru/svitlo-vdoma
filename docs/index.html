@@ -34,6 +34,8 @@ h1{font-size:15px;font-weight:600;color:var(--gray);margin:0}
 .cell b{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;font-weight:700;color:#fff}
 .cell.light b{color:var(--bg)}
 .cell .now{outline:3px solid #fff;outline-offset:-3px}
+.cell.none{background:repeating-linear-gradient(135deg,#ffffff14 0 6px,#ffffff08 6px 12px)}
+.cell.none b{color:var(--muted)}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--gray);font-size:14px;margin:12px 0 4px}
 .legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
 .list{margin:16px 0 0;padding:0;list-style:none}
@@ -94,7 +96,7 @@ code{display:block;font-size:11px;word-break:break-all;color:var(--muted);margin
   </div>
   <div class="grid" id="grid" aria-label="Графік по годинах"></div>
   <div class="legend">
-    <span style="--c:var(--sun)">є світло</span><span style="--c:var(--off)">немає</span><span style="--c:var(--sw)">перемикання</span>
+    <span style="--c:var(--sun)">є світло</span><span style="--c:var(--off)">немає</span><span style="--c:var(--sw)">перемикання</span><span id="legNone" hidden style="--c:#ffffff26">графіка немає</span>
   </div>
   <ul class="list" id="list"></ul>
 
@@ -161,8 +163,10 @@ function render() {
 
   const str = day === "today" ? a : b, isToday = day === "today";
   const grid = $("grid"), list = $("list");
+  $("legNone").hidden = !!str;
   if (!str) {
-    grid.innerHTML = ""; list.innerHTML = `<li class="empty">${isToday ? "Графіка на сьогодні немає" : "Графік на завтра ще не опублікували. Зазвичай він з’являється ввечері."}</li>`;
+    grid.innerHTML = Array.from({ length: 24 }, (_, h) => `<div class="cell none" title="графіка немає"><b>${String(h).padStart(2, "0")}</b></div>`).join("");
+    list.innerHTML = `<li class="empty">${isToday ? "Графіка на сьогодні немає" : "Графік на завтра ще не опублікували. Зазвичай він з’являється ввечері."}</li>`;
     return;
   }
   const col = c => c === "0" ? "var(--sun)" : c === "1" ? "var(--off)" : "var(--sw)";
