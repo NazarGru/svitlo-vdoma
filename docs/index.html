@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Світло вдома</title>
+<meta name="description" content="Графік погодинних відключень світла Тернопільобленерго для однієї адреси, на сьогодні й завтра, зі сповіщеннями про зміни.">
+<meta name="theme-color" content="#14142B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Світло">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#14142B;--card:#1D1D3A;--ink:#fff;--gray:#ffffffb8;--muted:#ffffff8c;--sun:#F5C400;--off:#3A3A72;--sw:#8C7A2E;--none:#ffffff14}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);-webkit-tap-highlight-color:transparent}
+main{max-width:560px;margin:auto;padding:20px 16px 40px}
+h1{font-size:15px;font-weight:600;color:var(--gray);margin:0}
+.addr{color:var(--muted);font-size:14px;margin-top:2px}
+.hero{margin:18px 0 22px}
+.state{font-size:44px;font-weight:800;line-height:1.05}
+.state.on{color:var(--sun)}
+.next{font-size:19px;font-weight:600;margin-top:6px}
+.upd{color:var(--muted);font-size:13px;margin-top:8px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tabs button{flex:1;min-height:44px;border-radius:12px;border:1px solid #ffffff2e;background:transparent;color:var(--ink);font:inherit;font-weight:600}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs small{display:block;font-weight:400;font-size:12px;opacity:.75}
+.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.cell{position:relative;height:46px;border-radius:8px;overflow:hidden;display:flex}
+.cell i{flex:1}
+.cell b{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;font-weight:700;color:#fff}
+.cell.light b{color:var(--bg)}
+.cell .now{outline:3px solid #fff;outline-offset:-3px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--gray);font-size:14px;margin:12px 0 4px}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.list{margin:16px 0 0;padding:0;list-style:none}
+.list li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #ffffff1a}
+.list .t{font-weight:700}
+.list .s{color:var(--gray);font-size:14px}
+.list .d{font-weight:600;white-space:nowrap}
+.empty{color:var(--gray);padding:20px 0;text-align:center}
+.card{background:var(--card);border-radius:16px;padding:16px;margin-top:28px}
+.card h2{font-size:18px;margin:0 0 6px}
+.card p{color:var(--gray);margin:6px 0}
+.btn{display:block;width:100%;min-height:48px;margin-top:12px;border:0;border-radius:12px;background:var(--sun);color:var(--bg);font:inherit;font-weight:700;text-align:center;line-height:48px;text-decoration:none}
+.btn.q{background:transparent;color:var(--ink);border:1px solid #ffffff40}
+code{display:block;font-size:11px;word-break:break-all;color:var(--muted);margin-top:8px;max-height:60px;overflow:hidden}
+.foot{color:var(--muted);font-size:13px;margin-top:24px}
+.foot a{color:var(--gray)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Світло вдома</h1>
+  <div class="addr" id="addr">Завантажую графік…</div>
+
+  <section class="hero">
+    <div class="state" id="state">—</div>
+    <div class="next" id="next"></div>
+    <div class="upd" id="upd"></div>
+  </section>
+
+  <div class="tabs" role="group" aria-label="День">
+    <button id="tToday" aria-pressed="true">Сьогодні<small id="dToday"></small></button>
+    <button id="tTomorrow" aria-pressed="false">Завтра<small id="dTomorrow"></small></button>
+  </div>
+  <div class="grid" id="grid" aria-label="Графік по годинах"></div>
+  <div class="legend">
+    <span style="--c:var(--sun)">є світло</span><span style="--c:var(--off)">немає</span><span style="--c:var(--sw)">перемикання</span>
+  </div>
+  <ul class="list" id="list"></ul>
+
+  <section class="card" id="notif">
+    <h2>Сповіщення про зміни графіка</h2>
+    <div id="nbody"></div>
+  </section>
+
+  <p class="foot">Дані з сайту <a href="https://poweron.toe.com.ua">poweron.toe.com.ua</a> (Тернопільобленерго), перевірка кожні 5 хвилин. Сторінка неофіційна.</p>
+</main>
+
+<script>
+{
+const VAPID = "BHu3Z0EUKNhdbI_JV1slwzYk9-Ep2y-Rinn8Id-WCDmDEcIH2jkmGRGrePzM9BkI0kPcF0vdhRIK8WjLljtwzxo";
+const REPO = "NazarGru/svitlo-vdoma";
+const TZ = "Europe/Kyiv";
+const $ = id => document.getElementById(id);
+const ymd = d => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+const shiftDay = (k, n) => { const [y, m, d] = k.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+const minuteNow = () => { const p = {}; for (const x of new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(new Date())) p[x.type] = +x.value; return p.hour * 60 + p.minute; };
+const hm = s => s >= 48 ? "24:00" : String(Math.floor(s / 2)).padStart(2, "0") + ":" + (s % 2 ? "30" : "00");
+const dur = n => n === 1 ? "30 хв" : (n % 2 ? (n - 1) / 2 + ",5" : n / 2) + " год";
+const sayDate = k => { const [y, m, d] = k.split("-").map(Number); return new Intl.DateTimeFormat("uk-UA", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, d))); };
+const STATE = ["Світло є", "Світла немає", "Перемикання"];
+let data = null, day = "today";
+
+function render() {
+  const today = ymd(new Date()), tomorrow = shiftDay(today, 1), i = Math.min(47, Math.floor(minuteNow() / 30));
+  $("dToday").textContent = sayDate(today); $("dTomorrow").textContent = sayDate(tomorrow);
+  $("tToday").setAttribute("aria-pressed", day === "today"); $("tTomorrow").setAttribute("aria-pressed", day === "tomorrow");
+  if (!data) return;
+  $("addr").textContent = `${data.address} · черга ${data.group}`;
+  const a = data.days?.[today], b = data.days?.[tomorrow];
+  const seq = [...(a ? a.split("").map(Number) : Array(48).fill(null)), ...(b ? b.split("").map(Number) : Array(48).fill(null))];
+  const code = seq[i];
+  let j = i + 1; while (j < 96 && seq[j] === code) j++;
+  const st = $("state"); st.textContent = code == null ? "Графіка немає" : STATE[code]; st.className = "state" + (code === 0 ? " on" : "");
+  $("next").textContent = code == null ? "" : j >= 96 || seq[j] == null ? "до кінця доби" : (seq[j] === 0 ? "увімкнення о " : seq[j] === 1 ? "вимкнення о " : code === 1 ? "можливе увімкнення о " : "можливе вимкнення о ") + (j >= 48 ? "завтра " : "") + hm(j % 48);
+  if (data.updated) $("upd").textContent = "Графік востаннє змінювався " + new Intl.DateTimeFormat("uk-UA", { timeZone: TZ, day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(data.updated));
+
+  const str = day === "today" ? a : b, isToday = day === "today";
+  const grid = $("grid"), list = $("list");
+  if (!str) {
+    grid.innerHTML = ""; list.innerHTML = `<li class="empty">${isToday ? "Графіка на сьогодні немає" : "Графік на завтра ще не опублікували. Зазвичай він з’являється ввечері."}</li>`;
+    return;
+  }
+  const col = c => c === "0" ? "var(--sun)" : c === "1" ? "var(--off)" : "var(--sw)";
+  grid.innerHTML = Array.from({ length: 24 }, (_, h) => {
+    const c1 = str[h * 2], c2 = str[h * 2 + 1], light = c1 === "0" && c2 === "0";
+    const now1 = isToday && i === h * 2 ? " class=now" : "", now2 = isToday && i === h * 2 + 1 ? " class=now" : "";
+    return `<div class="cell${light ? " light" : ""}" title="${hm(h * 2)}–${hm(h * 2 + 2)}"><i${now1} style="background:${col(c1)}"></i><i${now2} style="background:${col(c2)}"></i><b>${String(h).padStart(2, "0")}</b></div>`;
+  }).join("");
+  const ev = [];
+  for (let s = 0; s < 48; s++) {
+    if (str[s] === "0") continue;
+    let e = s; while (e < 48 && str[e] !== "0") e++;
+    const offs = []; for (let k = s; k < e; k++) if (str[k] === "1") offs.push(k);
+    if (!isToday || e > i) ev.push({ s, e, a: offs.length ? offs[0] : s, b: offs.length ? offs[offs.length - 1] + 1 : e, off: offs.length, now: isToday && s <= i && i < e });
+    s = e;
+  }
+  list.innerHTML = ev.length ? ev.map(x => `<li><div><div class="t">${hm(x.a)}–${hm(x.b)}</div><div class="s">${x.now ? "зараз · " : ""}${x.off ? (x.s < x.a || x.e > x.b ? "можливо " + hm(x.s) + "–" + hm(x.e) : "без світла") : "лише перемикання"}</div></div><div class="d">${dur(x.off || x.e - x.s)}</div></li>`).join("")
+    : `<li class="empty">${isToday ? "Більше вимкнень сьогодні немає" : "Вимкнень не заплановано"}</li>`;
+}
+
+async function load() {
+  try { const r = await fetch("schedule.json?t=" + Date.now(), { cache: "no-store" }); if (r.ok) data = await r.json(); } catch {}
+  render();
+}
+$("tToday").onclick = () => { day = "today"; render(); };
+$("tTomorrow").onclick = () => { day = "tomorrow"; render(); };
+load(); setInterval(load, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+
+// ---------- сповіщення ----------
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+const b64 = s => { const p = "=".repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+let sent = false; try { sent = localStorage.getItem("svitlo-sent") === "1"; } catch {}
+
+async function notifUI() {
+  const box = $("nbody");
+  if (iOS && !standalone) {
+    box.innerHTML = `<p>На iPhone сповіщення працюють тільки зі значка на початковому екрані:</p><p>1. Натисніть «Поділитися» внизу Safari.<br>2. Виберіть «На початковий екран» → «Додати».<br>3. Відкрийте «Світло» з нового значка і поверніться сюди.</p>`;
+    return;
+  }
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) { box.innerHTML = `<p>Цей браузер не підтримує сповіщення. На iPhone потрібна iOS 16.4 або новіша.</p>`; return; }
+  const reg = await navigator.serviceWorker.register("sw.js");
+  await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  if (!sub || Notification.permission !== "granted") {
+    box.innerHTML = `<p>Сповіщу, щойно обленерго змінить графік або опублікує графік на завтра.</p><button class="btn" id="sub">Увімкнути сповіщення</button>`;
+    $("sub").onclick = async () => {
+      const p = await Notification.requestPermission();
+      if (p !== "granted") { box.insertAdjacentHTML("beforeend", `<p>Дозвіл не надано. Його можна ввімкнути в Параметрах → Сповіщення → Світло.</p>`); return; }
+      await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) });
+      try { localStorage.removeItem("svitlo-sent"); } catch {} sent = false;
+      notifUI();
+    };
+    return;
+  }
+  const code = JSON.stringify(sub.toJSON());
+  const url = `https://github.com/${REPO}/issues/new?title=${encodeURIComponent("subscribe")}&body=${encodeURIComponent(code)}`;
+  box.innerHTML = sent
+    ? `<p>✅ Сповіщення увімкнені на цьому пристрої. Після надсилання підписки має прийти сповіщення «Сповіщення увімкнено».</p><a class="btn q" href="${url}" target="_blank" rel="noopener">Надіслати підписку ще раз</a>`
+    : `<p>Залишився один крок: передати підписку на сервер.</p><a class="btn" id="send" href="${url}" target="_blank" rel="noopener">Надіслати підписку (через GitHub)</a><p>Відкриється GitHub: натисніть «Create» або «Submit new issue». Без акаунта GitHub скопіюйте код і перешліть Назару.</p><button class="btn q" id="copy">Скопіювати код</button><code>${code.replace(/[<&]/g, "")}</code>`;
+  const s = $("send"); if (s) s.onclick = () => { try { localStorage.setItem("svitlo-sent", "1"); } catch {} setTimeout(notifUI, 1000); };
+  const c = $("copy"); if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(code); c.textContent = "Скопійовано"; } catch { c.textContent = "Не вдалося скопіювати"; } };
+}
+notifUI().catch(e => { $("nbody").innerHTML = `<p>Не вдалося налаштувати сповіщення: ${String(e.message || e).replace(/[<&]/g, "")}</p>`; });
+navigator.serviceWorker?.addEventListener("message", e => { if (e.data === "reload") load(); });
+}
+</script>
+</body>
+</html>
