@@ -7,9 +7,10 @@
 const DEFAULT = { cityName: "Шумськ", streetName: "Котляревського", house: "5-А" };
 // Звідки скрипт сам оновлюється (раз на кілька годин). Нова версія = інший VERSION у файлі на GitHub.
 const UPDATE_URL = "https://raw.githubusercontent.com/NazarGru/svitlo-vdoma/main/Svitlo-vdoma.js";
-const VERSION = "2026-12-19.2";
+const VERSION = "2026-12-19.3";
 const SHORT_V = "в." + VERSION.split(".").pop();
 const REFRESH_MINUTES = 15;
+const WARN_MINUTES = 15; // за скільки хвилин попереджати про вимкнення
 
 const API = "https://api-poweron.toe.com.ua/api";
 const SITE = "https://poweron.toe.com.ua";
@@ -24,7 +25,7 @@ const STATE = ["Світло є", "Світла немає", "Перемикан
 const fm = FileManager.local();
 const DIR = fm.joinPath(fm.documentsDirectory(), "svitlo-vdoma");
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
-const CFG = fm.joinPath(DIR, "address.json"), CACHE = fm.joinPath(DIR, "cache.json");
+const CFG = fm.joinPath(DIR, "address.json"), CACHE = fm.joinPath(DIR, "cache.json"), NOTIF = fm.joinPath(DIR, "notifications-off");
 const readJSON = p => { try { return fm.fileExists(p) ? JSON.parse(fm.readString(p)) : null; } catch (e) { return null; } };
 const writeJSON = (p, v) => fm.writeString(p, JSON.stringify(v));
 
@@ -111,6 +112,7 @@ async function loadData(a) {
   try {
     const days = await fetchDays(a);
     const data = { key: addrKey(a), at: Date.now(), days };
+    if (cache && cache.key === data.key) data.changed = scheduleChanges(cache.days || {}, days);
     writeJSON(CACHE, data);
     return data;
   } catch (e) {
@@ -147,6 +149,61 @@ const tomorrowLine = v => {
   const n = v.events.filter(x => x.e > 48).length;
   return "Завтра: " + (n ? n + (n < 5 ? " вимкнення" : " вимкнень") : "без вимкнень");
 };
+
+// ---------- сповіщення ----------
+const notifOn = () => !fm.fileExists(NOTIF);
+// Що змінилося в графіку на сьогодні й завтра (порівняння з попереднім завантаженням).
+function scheduleChanges(oldDays, newDays) {
+  const today = ymd(new Date()), tomorrow = shiftDay(today, 1), out = [];
+  if (oldDays[today] && newDays[today] && oldDays[today] !== newDays[today]) out.push("today");
+  if (!oldDays[tomorrow] && newDays[tomorrow]) out.push("tomorrow-new");
+  else if (oldDays[tomorrow] && newDays[tomorrow] && oldDays[tomorrow] !== newDays[tomorrow]) out.push("tomorrow");
+  return out;
+}
+function offRanges(str) {
+  const r = []; if (!str) return r;
+  for (let s = 0; s < 48; s++) { if (str[s] !== "1") continue; let e = s; while (e < 48 && str[e] === "1") e++; r.push(hm(s) + "–" + (e === 48 ? "24:00" : hm(e))); s = e; }
+  return r;
+}
+async function notifyNow(title, body, id) {
+  const n = new Notification(); n.title = title; n.body = body; n.threadIdentifier = "svitlo"; n.identifier = id; n.sound = "default";
+  n.openURL = URLScheme.forRunningScript();
+  await n.schedule();
+}
+// Ставить у систему сповіщення на найближчу добу за графіком. iOS покаже їх у потрібний час, навіть коли Scriptable закритий.
+async function planNotifications(a, data) {
+  const pending = await Notification.allPending();
+  const old = pending.filter(n => String(n.identifier).startsWith("svitlo-plan-")).map(n => n.identifier);
+  if (old.length) Notification.removePending(old);
+  if (!notifOn() || data.offline) return;
+  const today = ymd(new Date());
+  if (data.changed && data.changed.length) {
+    const t = data.days[today], tm = data.days[shiftDay(today, 1)];
+    const lines = [];
+    if (data.changed.includes("today")) lines.push("Сьогодні: " + (offRanges(t).join(", ") || "без вимкнень"));
+    if (data.changed.includes("tomorrow-new") || data.changed.includes("tomorrow")) lines.push("Завтра: " + (offRanges(tm).join(", ") || "без вимкнень"));
+    await notifyNow(data.changed.includes("tomorrow-new") && !data.changed.includes("today") ? "Опубліковано графік на завтра" : "Графік оновився", lines.join("\n") + "\nЧерга " + a.group, "svitlo-change-" + Date.now());
+  }
+  const v = view(data), now = Date.now(), base = now - v.minute * 60000 - new Date().getSeconds() * 1000;
+  const at = j => new Date(base + j * 30 * 60000);
+  let count = 0;
+  for (let j = 1; j < 96 && count < 24; j++) {
+    const from = v.seq[j - 1], to = v.seq[j];
+    if (from == null || to == null || from === to) continue;
+    const t = at(j), list = [];
+    if (to === 1 && from === 0) list.push([new Date(t - WARN_MINUTES * 60000), "Через " + WARN_MINUTES + " хв вимкнення світла", "О " + hm(j) + " за графіком (черга " + a.group + ")"]);
+    if (to === 2 && from === 0) list.push([new Date(t - WARN_MINUTES * 60000), "Через " + WARN_MINUTES + " хв можливе вимкнення", "З " + hm(j) + " перемикання, світло може зникнути"]);
+    if (to === 1) list.push([t, "Світло вимкнули", "За графіком до " + hm(nextOf(v.seq, j))]);
+    if (to === 0) list.push([t, "Світло увімкнули", "За графіком, черга " + a.group]);
+    for (const [when2, title, body] of list) {
+      if (when2.getTime() <= now + 30000) continue;
+      const n = new Notification(); n.title = title; n.body = body; n.threadIdentifier = "svitlo"; n.sound = "default";
+      n.identifier = "svitlo-plan-" + when2.getTime() + "-" + count; n.openURL = URLScheme.forRunningScript();
+      n.setTriggerDate(when2); await n.schedule(); count++;
+    }
+  }
+}
+const nextOf = (seq, j) => { let k = j; while (k < 96 && seq[k] === seq[j]) k++; return k; };
 
 // ---------- малюнок: кільце доби ----------
 function dialImage(v, d, lw) {
@@ -393,7 +450,7 @@ async function updateScript() {
 if (config.runsInWidget || config.runsInAccessoryWidget) {
   try { await selfUpdate(false); } catch (e) {}
   let w;
-  try { const a = await getAddress(); w = buildWidget(a, await loadData(a)); }
+  try { const a = await getAddress(), data = await loadData(a); w = buildWidget(a, data); try { await planNotifications(a, data); } catch (e) {} }
   catch (e) { w = new ListWidget(); w.backgroundColor = C.bg; text(w, "Світло вдома", 15, "semibold", C.ink); text(w, "Немає зв'язку з обленерго", 13, "regular", C.muted, 2); w.refreshAfterDate = new Date(Date.now() + 15 * 60000); }
   Script.setWidget(w);
 } else {
@@ -406,6 +463,7 @@ if (config.runsInWidget || config.runsInAccessoryWidget) {
   if (a) { al.addAction("Показати графік"); acts.push("show"); }
   al.addAction("Змінити адресу"); acts.push("change");
   al.addAction("Повернути " + DEFAULT.cityName + ", " + DEFAULT.streetName + " " + DEFAULT.house); acts.push("reset");
+  al.addAction(notifOn() ? "Сповіщення: увімкнені (вимкнути)" : "Сповіщення: вимкнені (увімкнути)"); acts.push("notif");
   if (UPDATE_URL) { al.addAction("Оновити скрипт (зараз " + VERSION + ")"); acts.push("update"); }
   al.addCancelAction("Закрити");
   const i = await al.presentSheet();
@@ -413,8 +471,14 @@ if (config.runsInWidget || config.runsInAccessoryWidget) {
   if (act === "change") a = await changeAddress() || a;
   if (act === "reset") { if (fm.fileExists(CFG)) fm.remove(CFG); if (fm.fileExists(CACHE)) fm.remove(CACHE); a = await getAddress(); }
   if (act === "update") await updateScript();
+  if (act === "notif") {
+    if (notifOn()) { fm.writeString(NOTIF, "1"); const p = (await Notification.allPending()).filter(n => String(n.identifier).startsWith("svitlo-")).map(n => n.identifier); if (p.length) Notification.removePending(p); await info("Сповіщення вимкнені", "Більше не надсилатиму сповіщень про світло."); }
+    else { fm.remove(NOTIF); if (a) await planNotifications(a, await loadData(a)); await info("Сповіщення увімкнені", "Попереджатиму за " + WARN_MINUTES + " хв до вимкнення, повідомлятиму про вимкнення, увімкнення і зміни графіка."); }
+  }
   if (a && (act === "show" || act === "change" || act === "reset")) {
-    const w = buildWidget(a, await loadData(a));
+    const data = await loadData(a);
+    try { await planNotifications(a, data); } catch (e) {}
+    const w = buildWidget(a, data);
     await w.presentLarge();
   }
 }
