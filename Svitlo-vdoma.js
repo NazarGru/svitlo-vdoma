@@ -7,7 +7,7 @@
 const DEFAULT = { cityName: "Шумськ", streetName: "Котляревського", house: "5-А" };
 // Звідки скрипт сам оновлюється (раз на кілька годин). Нова версія = інший VERSION у файлі на GitHub.
 const UPDATE_URL = "https://raw.githubusercontent.com/NazarGru/svitlo-vdoma/main/Svitlo-vdoma.js";
-const VERSION = "2026-12-19.4";
+const VERSION = "2026-12-19.5";
 const SHORT_V = "в." + VERSION.split(".").pop();
 const REFRESH_MINUTES = 15;
 const WARN_MINUTES = 15; // за скільки хвилин попереджати про вимкнення
@@ -280,6 +280,21 @@ function addLegend(parent, size) {
   return row;
 }
 
+// Плашка «оновлено 13:05»: коли віджет востаннє отримав графік. Без зв'язку стає помаранчевою.
+function updatedLabel(data) {
+  if (!data.at) return data.offline ? "немає зв'язку" : "";
+  const d = new Date(data.at), sameDay = ymd(d) === ymd(new Date());
+  const t = new Intl.DateTimeFormat("uk-UA", sameDay ? { timeZone: TZ, hour: "2-digit", minute: "2-digit" } : { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(d);
+  return (data.offline ? "дані з " : "оновлено ") + t;
+}
+function addBadge(parent, data, size = 11) {
+  const label = updatedLabel(data); if (!label) return null;
+  const b = parent.addStack(); b.centerAlignContent();
+  b.backgroundColor = data.offline ? new Color("#FF9F0A", 0.22) : new Color("#FFFFFF", 0.10);
+  b.cornerRadius = 6; b.setPadding(2, 6, 2, 6);
+  text(b, label, size, "semibold", data.offline ? new Color("#FFB340") : C.gray);
+  return b;
+}
 const text = (stack, s, size, weight, color, lines = 1) => {
   const t = stack.addText(String(s));
   t.font = weight === "bold" ? Font.boldRoundedSystemFont(size) : weight === "semibold" ? Font.semiboldRoundedSystemFont(size) : Font.regularRoundedSystemFont(size);
@@ -324,7 +339,8 @@ function buildWidget(a, data) {
     const r2 = right.addStack(); r2.addSpacer(); text(r2, v.code == null ? "—" : v.next == null ? "24:00" : hm(v.next), 18, "bold", C.ink);
     w.addSpacer();
     text(w, stateText(v), 18, "bold", stateColor);
-    text(w, (data.offline ? "немає зв'язку" : "черга " + a.group) + " · " + SHORT_V, 13, "regular", C.muted);
+    w.addSpacer(4);
+    addBadge(w, data, 11);
     return w;
   }
 
@@ -338,7 +354,10 @@ function buildWidget(a, data) {
     text(col, stateText(v), 18, "bold", stateColor);
     text(col, data.offline ? "немає зв'язку з обленерго" : nextLine(v), 13, "semibold", C.ink);
     top.addSpacer();
-    text(top, "черга " + a.group + " · " + SHORT_V, 12, "regular", C.muted);
+    const side = top.addStack(); side.layoutVertically();
+    const s1 = side.addStack(); s1.addSpacer(); text(s1, "черга " + a.group + " · " + SHORT_V, 12, "regular", C.muted);
+    side.addSpacer(3);
+    const s2 = side.addStack(); s2.addSpacer(); addBadge(s2, data, 10);
     w.addSpacer(8);
     const img = w.addImage(tableImage(v, 0, 12, 2, 310, 54, false)); img.imageSize = new Size(310, 54);
     w.addSpacer(6);
@@ -358,11 +377,11 @@ function buildWidget(a, data) {
   col.addSpacer(4);
   text(col, nextLine(v), 15, "semibold", C.ink);
   col.addSpacer(4);
-  text(col, data.offline ? (data.at ? "немає зв'язку, дані з " + new Date(data.at).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" }) : "немає зв'язку з обленерго") : tomorrowLine(v), 12, "regular", C.muted);
+  text(col, tomorrowLine(v), 12, "regular", C.muted);
   head.addSpacer();
 
   w.addSpacer(12);
-  const title = w.addStack(); text(title, "Сьогодні по годинах", 14, "semibold", C.ink); title.addSpacer();
+  const title = w.addStack(); title.centerAlignContent(); text(title, "Сьогодні по годинах", 14, "semibold", C.ink); title.addSpacer(); addBadge(title, data, 11);
   w.addSpacer(6);
   const img = w.addImage(tableImage(v, 0, 6, 4, 316, 150, true)); img.imageSize = new Size(316, 150);
   w.addSpacer(8);
