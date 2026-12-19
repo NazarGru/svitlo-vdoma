@@ -191,7 +191,25 @@ let checkedAt = null, loadFailed = false;
 async function load() {
   try { const r = await fetch("schedule.json?t=" + Date.now(), { cache: "no-store" }); if (r.ok) { data = await r.json(); checkedAt = new Date(); loadFailed = false; } else loadFailed = true; } catch { loadFailed = true; }
   if (!addrs) { try { const r = await fetch("addresses.json?t=" + Math.floor(Date.now() / 36e5)); if (r.ok) addrs = await r.json(); } catch {} }
+  await mergePushed();
   render();
+}
+// Графік, що прийшов разом зі сповіщенням, новіший за schedule.json, поки GitHub Pages ще оновлюється.
+async function mergePushed() {
+  try {
+    if (!("caches" in window)) return;
+    const g = currentPlace()?.group ?? data?.defaultGroup;
+    if (!g) return;
+    const r = await (await caches.open("svitlo-push")).match("sched-" + g);
+    if (!r) return;
+    const p = await r.json();
+    if (!data) data = { city: "Шумськ", defaultGroup: g, groups: {} };
+    data.groups ??= {};
+    if (!data.groups[g] || (p.updated || "") > (data.groups[g].updated || "")) {
+      data.groups[g] = { days: p.days, updated: p.updated };
+      if (!checkedAt) checkedAt = new Date();
+    }
+  } catch {}
 }
 // ---------- вибір адреси ----------
 function fillHouses() {

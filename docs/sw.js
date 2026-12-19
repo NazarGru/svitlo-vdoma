@@ -5,14 +5,20 @@ self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(d.title || "Світло вдома", {
+  e.waitUntil((async () => {
+    if (d.sched?.group) {
+      try { await (await caches.open("svitlo-push")).put("sched-" + d.sched.group, new Response(JSON.stringify(d.sched))); } catch {}
+      for (const c of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) c.postMessage("reload");
+    }
+    await self.registration.showNotification(d.title || "Світло вдома", {
     body: d.body || "Графік оновився",
     tag: d.tag || "svitlo",
     renotify: true,
     icon: "icon-192.png",
     badge: "icon-192.png",
     data: { url: "./" }
-  }));
+  });
+  })());
 });
 
 self.addEventListener("notificationclick", e => {
