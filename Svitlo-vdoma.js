@@ -7,7 +7,8 @@
 const DEFAULT = { cityName: "Шумськ", streetName: "Котляревського", house: "5-А" };
 // Звідки скрипт сам оновлюється (раз на кілька годин). Нова версія = інший VERSION у файлі на GitHub.
 const UPDATE_URL = "https://raw.githubusercontent.com/NazarGru/svitlo-vdoma/main/Svitlo-vdoma.js";
-const VERSION = "2026-12-19.1";
+const VERSION = "2026-12-19.2";
+const SHORT_V = "в." + VERSION.split(".").pop();
 const REFRESH_MINUTES = 15;
 
 const API = "https://api-poweron.toe.com.ua/api";
@@ -266,7 +267,7 @@ function buildWidget(a, data) {
     const r2 = right.addStack(); r2.addSpacer(); text(r2, v.code == null ? "—" : v.next == null ? "24:00" : hm(v.next), 18, "bold", C.ink);
     w.addSpacer();
     text(w, stateText(v), 18, "bold", stateColor);
-    text(w, data.offline ? "немає зв'язку" : "черга " + a.group, 13, "regular", C.muted);
+    text(w, (data.offline ? "немає зв'язку" : "черга " + a.group) + " · " + SHORT_V, 13, "regular", C.muted);
     return w;
   }
 
@@ -280,7 +281,7 @@ function buildWidget(a, data) {
     text(col, stateText(v), 18, "bold", stateColor);
     text(col, data.offline ? "немає зв'язку з обленерго" : nextLine(v), 13, "semibold", C.ink);
     top.addSpacer();
-    text(top, "черга " + a.group, 12, "regular", C.muted);
+    text(top, "черга " + a.group + " · " + SHORT_V, 12, "regular", C.muted);
     w.addSpacer(8);
     const img = w.addImage(tableImage(v, 0, 12, 2, 310, 54, false)); img.imageSize = new Size(310, 54);
     w.addSpacer(6);
@@ -294,7 +295,7 @@ function buildWidget(a, data) {
   addDial(head, v, 96, 11, true);
   head.addSpacer(14);
   const col = head.addStack(); col.layoutVertically();
-  text(col, `${a.streetName} ${a.house} · черга ${a.group}`, 13, "regular", C.muted);
+  text(col, `${a.streetName} ${a.house} · черга ${a.group} · ${SHORT_V}`, 13, "regular", C.muted);
   col.addSpacer(4);
   text(col, stateText(v), stateText(v).length > 9 ? 22 : 28, "bold", stateColor);
   col.addSpacer(4);
