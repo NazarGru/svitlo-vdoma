@@ -15,5 +15,14 @@
     },
     "group": "1.1",
     "address": "вул. Котляревського 5-А"
+  },
+  {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/fPywZdTfQmU:APA91bHLujIw7tYDUSCBtA9vEgX3PuIVQ3L5n8vjRC3rNxopsg5szycFVTeg8G3XBFuzWi8BPXvBX9XjNMXwnNBHpsuxpRgh4ODFswAPGC2v90KF_KRtuQDBLY5XgHPhjljlyFSPSRRF",
+    "keys": {
+      "p256dh": "BAEn0easCcRvqsSSl-Nss7QOBsNzp5hdO70t7HhNtfLKBEYtdV_jObUz9smFzeD3Du6ZJx9JT0lyL5RVI7ZNIx0",
+      "auth": "t4eOnWchgpH3KjUTxf5r3Q"
+    },
+    "group": "1.1",
+    "address": "вул. Котляревського 5-А"
   }
 ]
