@@ -38,6 +38,7 @@ jobs:
           git config user.name "svitlo-bot"
           git config user.email "svitlo-bot@users.noreply.github.com"
           git add docs/schedule.json 2>/dev/null || true
+          git add docs/addresses.json 2>/dev/null || true
           git add subscriptions.json 2>/dev/null || true
           git diff --cached --quiet || (git commit -m "Графік оновлено" && git push)
       - name: close issue
