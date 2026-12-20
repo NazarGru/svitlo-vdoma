@@ -11,5 +11,9 @@
     }
   },
   "sent": {},
-  "pushes": {}
+  "pushes": {},
+  "health": {
+    "fails": 0,
+    "alerted": false
+  }
 }
