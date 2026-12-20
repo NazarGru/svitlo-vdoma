@@ -233,7 +233,7 @@ $("lgGo").onclick = async () => {
 
 function updateSave() {
   const changes = [];
-  for (const el of document.querySelectorAll(".u")) {
+  for (const el of document.querySelectorAll("#users .u")) {
     const u = users.find(x => x.id === el.dataset.id), c = { id: u.id };
     if (el.querySelector(".del").checked) c.remove = true;
     else {
