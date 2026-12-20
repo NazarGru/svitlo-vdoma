@@ -317,12 +317,13 @@ async function notifUI() {
     + `<label class="fl" for="apName">Ім’я</label><input class="in" id="apName" autocomplete="name" value="${esc(saved.name ?? "")}">`
     + `<label class="fl" for="apPhone">Телефон</label><input class="in" id="apPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="+380" value="${esc(saved.phone ?? "")}">`
     + `<p>Адреса: ${esc(p ? shortStreet(p.street) + " " + p.house + " · черга " + p.group : "за замовчуванням")}</p>`
+    + `<p>Ваш ID: <b>${esc(me?.id ?? "")}</b></p>`
     + `<button class="btn${sent ? " q" : ""}" id="apply">${sent ? "Надіслати ще раз" : "Надіслати заявку в Telegram"}</button><p class="warn" id="apErr" hidden>Вкажіть ім’я і телефон.</p>`;
   $("apply").onclick = () => {
     const name = $("apName").value.trim(), phone = $("apPhone").value.trim();
     if (!name || phone.replace(/\D/g, "").length < 9) { $("apErr").hidden = false; return; }
     ls.set("svitlo-apply", JSON.stringify({ name, phone }));
-    const text = `Заявка на сповіщення «Світло вдома»\nІм’я: ${name}\nТелефон: ${phone}\nАдреса: ${p ? shortStreet(p.street) + " " + p.house + ", черга " + p.group : "за замовчуванням"}\nКод: ${code}`;
+    const text = `Заявка на сповіщення «Світло вдома»\nID: ${me?.id ?? ""}\nІм’я: ${name}\nТелефон: ${phone}\nАдреса: ${p ? shortStreet(p.street) + " " + p.house + ", черга " + p.group : "за замовчуванням"}\nКод: ${code}`;
     location.href = `https://t.me/${TG}?text=${encodeURIComponent(text)}`;
     ls.set("svitlo-sent", "1"); sent = true; setTimeout(notifUI, 1500);
   };
