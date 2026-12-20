@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#14142B">
+<title>Адмінка · Світло вдома</title>
+<style>
+:root{--bg:#14142B;--card:#1D1D3A;--ink:#fff;--gray:#ffffffb8;--muted:#ffffff8c;--sun:#F5C400}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:560px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 20px 40px}
+h1{font-size:24px;margin:0}
+h2{font-size:18px;margin:0 0 8px}
+p{color:var(--gray);margin:6px 0}
+a{color:var(--gray)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.back{display:inline-flex;align-items:center;height:40px;padding:0 12px;border-radius:12px;border:1px solid #ffffff33;color:var(--ink);text-decoration:none}
+.card{background:var(--card);border-radius:16px;padding:16px;margin-top:20px}
+.u{padding:12px 0;border-top:1px solid #ffffff1a}
+.u:first-of-type{border-top:0}
+.u.me{box-shadow:inset 3px 0 0 var(--sun);padding-left:10px}
+.meta{color:var(--muted);font-size:13px}
+.row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+input,select,textarea{min-height:40px;border-radius:10px;border:1px solid #ffffff33;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;padding:0 10px}
+input{flex:1 1 160px}
+textarea{width:100%;min-height:90px;padding:8px 10px;font-size:13px}
+select{flex:0 0 auto}
+label.rm{display:flex;align-items:center;gap:6px;color:var(--gray);font-size:14px}
+.btn{display:block;width:100%;min-height:48px;margin-top:12px;border:0;border-radius:12px;background:var(--sun);color:var(--bg);font:inherit;font-weight:700;text-align:center;line-height:48px;text-decoration:none}
+.btn.q{background:transparent;color:var(--ink);border:1px solid #ffffff40}
+.btn[aria-disabled=true]{opacity:.4;pointer-events:none}
+.ok{color:#7BD88F}
+.warn{color:#FFB340}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>Адмінка</h1><a class="back" href="./">← Графік</a></div>
+  <p>Сповіщення отримують лише адміни і супер-адміни. Користувач підписаний, але сповіщень не отримує і блоку сповіщень не бачить.</p>
+
+  <section class="card">
+    <h2>Пристрої</h2>
+    <div id="users"><p>Завантажую…</p></div>
+    <a class="btn" id="save" target="_blank" rel="noopener" aria-disabled="true">Зберегти зміни (через GitHub)</a>
+    <p id="saveHint">Змініть роль, ім’я або позначте «видалити», і кнопка стане активною.</p>
+  </section>
+
+  <section class="card">
+    <h2>Додати пристрій</h2>
+    <p>Вставте код, який вам переслали.</p>
+    <textarea id="code" placeholder='{"subscription":{...},"address":{...}}'></textarea>
+    <div class="row"><input id="newName" placeholder="Ім’я, напр. Мама"><select id="newRole"><option value="admin">Адмін</option><option value="user">Користувач</option><option value="super">Супер-адмін</option></select></div>
+    <p class="warn" id="codeErr" hidden>Це не схоже на код підписки.</p>
+    <a class="btn" id="add" target="_blank" rel="noopener" aria-disabled="true">Додати (через GitHub)</a>
+  </section>
+
+  <section class="card">
+    <h2>Запросити людину</h2>
+    <p>Звичайна сторінка не показує блок сповіщень. Дайте людині це посилання: вона ввімкне сповіщення і надішле вам код.</p>
+    <p><b id="invite"></b></p>
+    <button class="btn q" id="copyInvite">Скопіювати посилання</button>
+  </section>
+
+  <p class="meta">Зміни застосовуються протягом хвилини після «Create» на GitHub. Роль може змінювати лише власник репозиторію.</p>
+</main>
+<script>
+{
+const REPO = "NazarGru/svitlo-vdoma";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ROLE = { super: "Супер-адмін", admin: "Адмін", user: "Користувач" };
+const issue = (title, body) => `https://github.com/${REPO}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+const sha = async t => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
+const when = iso => iso ? new Intl.DateTimeFormat("uk-UA", { day: "numeric", month: "long", timeZone: "Europe/Kyiv" }).format(new Date(iso)) : "";
+let users = [], myId = null;
+
+async function load() {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    const sub = await reg?.pushManager.getSubscription();
+    if (sub) myId = await sha(sub.endpoint);
+  } catch {}
+  try { users = (await (await fetch("roles.json?t=" + Date.now(), { cache: "no-store" })).json()).users; }
+  catch { $("users").innerHTML = `<p class="warn">Не вдалося завантажити список.</p>`; return; }
+  const order = { super: 0, admin: 1, user: 2 };
+  users.sort((a, b) => order[a.role] - order[b.role] || String(a.added).localeCompare(String(b.added)));
+  $("users").innerHTML = users.length ? users.map(u => `
+    <div class="u${u.id === myId ? " me" : ""}" data-id="${esc(u.id)}">
+      <div><b>${esc(u.name || u.kind)}</b>${u.id === myId ? ' <span class="ok">· цей пристрій</span>' : ""}</div>
+      <div class="meta">${esc(u.kind)} · ${esc(u.address)} · черга ${esc(u.group)}${u.added ? " · з " + esc(when(u.added)) : ""} · ID ${esc(u.id)}</div>
+      <div class="row">
+        <input class="nm" value="${esc(u.name)}" placeholder="Ім’я" aria-label="Ім’я">
+        <select class="rl" aria-label="Роль">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${k === u.role ? " selected" : ""}>${v}</option>`).join("")}</select>
+        <label class="rm"><input type="checkbox" class="del" style="flex:none;min-height:0"> видалити</label>
+      </div>
+    </div>`).join("") : "<p>Поки немає жодного пристрою.</p>";
+  $("users").oninput = $("users").onchange = updateSave;
+  updateSave();
+}
+
+function updateSave() {
+  const changes = [];
+  for (const el of document.querySelectorAll(".u")) {
+    const u = users.find(x => x.id === el.dataset.id), c = { id: u.id };
+    if (el.querySelector(".del").checked) c.remove = true;
+    else {
+      const nm = el.querySelector(".nm").value.trim(), rl = el.querySelector(".rl").value;
+      if (nm !== (u.name || "")) c.name = nm;
+      if (rl !== u.role) c.role = rl;
+    }
+    if (Object.keys(c).length > 1) changes.push(c);
+  }
+  const b = $("save");
+  b.setAttribute("aria-disabled", String(!changes.length));
+  b.href = changes.length ? issue("role", JSON.stringify({ changes })) : "#";
+  $("saveHint").textContent = changes.length ? `Змін: ${changes.length}. На GitHub натисніть «Create».` : "Змініть роль, ім’я або позначте «видалити», і кнопка стане активною.";
+}
+
+function updateAdd() {
+  const raw = $("code").value.trim(), b = $("add");
+  let j = null;
+  try { const m = raw.match(/\{[\s\S]*\}/); j = m ? JSON.parse(m[0]) : null; } catch {}
+  const s = j?.subscription ?? j;
+  const ok = !!(s?.endpoint && s?.keys?.p256dh && s?.keys?.auth);
+  $("codeErr").hidden = !raw || ok;
+  b.setAttribute("aria-disabled", String(!ok));
+  b.href = ok ? issue("subscribe", JSON.stringify({ subscription: s, address: j.address ?? null, role: $("newRole").value, name: $("newName").value.trim() })) : "#";
+}
+$("code").oninput = $("newName").oninput = $("newRole").onchange = updateAdd;
+
+const inv = new URL("./?notify", location.href).href;
+$("invite").textContent = inv;
+$("copyInvite").onclick = async () => { try { await navigator.clipboard.writeText(inv); $("copyInvite").textContent = "Скопійовано"; } catch { $("copyInvite").textContent = "Не вдалося скопіювати"; } };
+for (const id of ["save", "add"]) $(id).addEventListener("click", () => setTimeout(load, 60000));
+load();
+}
+</script>
+</body>
+</html>

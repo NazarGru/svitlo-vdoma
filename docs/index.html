@@ -68,11 +68,15 @@ code{display:block;font-size:11px;word-break:break-all;color:var(--muted);margin
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.refresh.spin span{animation:none}}
 .foot a{color:var(--gray)}
+.card[hidden],.adm[hidden]{display:none}
+.tr{display:flex;gap:8px;align-items:center}
+.adm{display:inline-flex;align-items:center;height:44px;padding:0 12px;border-radius:12px;border:1px solid #ffffff33;color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}
+.id{color:var(--muted);font-size:13px}
 </style>
 </head>
 <body>
 <main>
-  <div class="top"><h1>Світло вдома</h1><button class="refresh" id="refresh" aria-label="Оновити графік"><span>↻</span></button></div>
+  <div class="top"><h1>Світло вдома</h1><div class="tr"><a class="adm" id="adminBtn" href="admin.html" hidden>Адмінка</a><button class="refresh" id="refresh" aria-label="Оновити графік"><span>↻</span></button></div></div>
   <div class="addr" id="addr">Завантажую графік…</div>
   <button class="addrbtn" id="addrBtn" aria-expanded="false">📍 <span id="addrLabel">Адреса</span> · змінити</button>
   <div class="picker" id="picker" hidden>
@@ -100,7 +104,7 @@ code{display:block;font-size:11px;word-break:break-all;color:var(--muted);margin
   </div>
   <ul class="list" id="list"></ul>
 
-  <section class="card" id="notif">
+  <section class="card" id="notif" hidden>
     <h2>Сповіщення про зміни графіка</h2>
     <div id="nbody"></div>
   </section>
@@ -250,36 +254,63 @@ const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 const b64 = s => { const p = "=".repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, c => c.charCodeAt(0)); };
 let sent = false; try { sent = localStorage.getItem("svitlo-sent") === "1"; } catch {}
 
+// Сповіщення тільки для адмінів. Блок бачать: адміни (за списком ролей) і ті, хто відкрив запрошення ?notify.
+const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
+if (new URLSearchParams(location.search).has("notify")) ls.set("svitlo-invite", "1");
+const sha = async t => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
+async function myRole(sub) {
+  if (!sub) return null;
+  try {
+    const r = await fetch("roles.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return undefined;
+    const id = await sha(sub.endpoint), u = (await r.json()).users.find(x => x.id === id);
+    return u ? { ...u, id } : { id, role: null };
+  } catch { return undefined; }
+}
 async function notifUI() {
-  const box = $("nbody");
+  const box = $("nbody"), card = $("notif");
+  const show = on => { card.hidden = !on; };
+  const remembered = ls.get("svitlo-role"), invited = ls.get("svitlo-invite") === "1";
+  const supported = "serviceWorker" in navigator && "PushManager" in window;
+  const reg = supported ? await navigator.serviceWorker.register("sw.js") : null;
+  if (reg) await navigator.serviceWorker.ready;
+  const sub = reg && Notification.permission === "granted" ? await reg.pushManager.getSubscription() : null;
+  const me = await myRole(sub);
+  const role = me?.role ?? (me === undefined ? remembered : null);
+  if (me?.role) ls.set("svitlo-role", me.role);
+  $("adminBtn").hidden = role !== "super";
+  if (role === "user" || (!role && remembered === "user")) { show(false); return; }
+  if (sub && (role === "admin" || role === "super")) {
+    show(true);
+    box.innerHTML = `<p>✅ Сповіщення увімкнені на цьому пристрої.</p><button class="btn q" id="off">Вимкнути сповіщення</button><p class="id">ID пристрою: ${esc(me?.id ?? "")}</p>`;
+    $("off").onclick = async () => { await sub.unsubscribe().catch(() => {}); ls.set("svitlo-sent", null); notifUI(); };
+    return;
+  }
+  // Немає активної підписки адміна: блок лише для запрошених і для адмінів, що вимкнули сповіщення.
+  if (!invited && remembered !== "admin" && remembered !== "super") { show(false); return; }
+  show(true);
   if (iOS && !standalone) {
     box.innerHTML = `<p>На iPhone сповіщення працюють тільки зі значка на початковому екрані:</p><p>1. Натисніть «Поділитися» внизу Safari.<br>2. Виберіть «На початковий екран» → «Додати».<br>3. Відкрийте «Світло» з нового значка і поверніться сюди.</p>`;
     return;
   }
-  if (!("serviceWorker" in navigator) || !("PushManager" in window)) { box.innerHTML = `<p>Цей браузер не підтримує сповіщення. На iPhone потрібна iOS 16.4 або новіша.</p>`; return; }
-  const reg = await navigator.serviceWorker.register("sw.js");
-  await navigator.serviceWorker.ready;
-  const sub = await reg.pushManager.getSubscription();
-  if (!sub || Notification.permission !== "granted") {
-    box.innerHTML = `<p>Сповіщу, щойно обленерго змінить графік або опублікує графік на завтра.</p><button class="btn" id="sub">Увімкнути сповіщення</button>`;
+  if (!supported) { box.innerHTML = `<p>Цей браузер не підтримує сповіщення. На iPhone потрібна iOS 16.4 або новіша.</p>`; return; }
+  if (!sub) {
+    box.innerHTML = `<p>${remembered ? "Сповіщення вимкнені." : "Сповіщу, щойно обленерго змінить графік або опублікує графік на завтра, і попереджу перед вимкненням."}</p><button class="btn" id="sub">${remembered ? "Увімкнути знову" : "Увімкнути сповіщення"}</button>`;
     $("sub").onclick = async () => {
       const p = await Notification.requestPermission();
       if (p !== "granted") { box.insertAdjacentHTML("beforeend", `<p>Дозвіл не надано. Його можна ввімкнути в Параметрах → Сповіщення → Світло.</p>`); return; }
       await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) });
-      try { localStorage.removeItem("svitlo-sent"); } catch {} sent = false;
+      ls.set("svitlo-sent", null); sent = false;
       notifUI();
     };
     return;
   }
   const p = currentPlace();
   const code = JSON.stringify({ subscription: sub.toJSON(), address: p ? { streetId: p.streetId, house: p.house } : null });
-  const url = `https://github.com/${REPO}/issues/new?title=${encodeURIComponent("subscribe")}&body=${encodeURIComponent(code)}`;
-  box.innerHTML = sent
-    ? `<p>✅ Сповіщення увімкнені на цьому пристрої. Після надсилання підписки має прийти сповіщення «Сповіщення увімкнено».</p><a class="btn q" href="${url}" target="_blank" rel="noopener">Надіслати підписку ще раз</a>`
-    : `<p>${addrChanged ? '<span class="warn">Адресу змінено.</span> Надішліть підписку ще раз, щоб сповіщення йшли для нової черги.' : "Залишився один крок: передати підписку на сервер."}</p><p>Адреса: ${esc(p ? shortStreet(p.street) + " " + p.house + " · черга " + p.group : "за замовчуванням")}</p><a class="btn" id="send" href="${url}" target="_blank" rel="noopener">Надіслати підписку (через GitHub)</a><p>Відкриється GitHub: натисніть «Create» або «Submit new issue». Без акаунта GitHub скопіюйте код і перешліть Назару.</p><button class="btn q" id="copy">Скопіювати код</button><code>${code.replace(/[<&]/g, "")}</code>`;
-  const s = $("send"); if (s) s.onclick = () => { try { localStorage.setItem("svitlo-sent", "1"); } catch {} setTimeout(notifUI, 1000); };
-  const c = $("copy"); if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(code); c.textContent = "Скопійовано"; } catch { c.textContent = "Не вдалося скопіювати"; } };
+  box.innerHTML = `<p>${sent ? "Код скопійовано. Перешліть його Назару: щойно він підтвердить, тут з’явиться ✅ і прийде сповіщення." : addrChanged ? '<span class="warn">Адресу змінено.</span> Скопіюйте код ще раз і перешліть Назару.' : "Залишився один крок: скопіюйте код і перешліть Назару."}</p><p>Адреса: ${esc(p ? shortStreet(p.street) + " " + p.house + " · черга " + p.group : "за замовчуванням")}</p><button class="btn${sent ? " q" : ""}" id="copy">Скопіювати код</button><code>${code.replace(/[<&]/g, "")}</code>`;
+  const c = $("copy"); c.onclick = async () => { try { await navigator.clipboard.writeText(code); c.textContent = "Скопійовано"; ls.set("svitlo-sent", "1"); sent = true; } catch { c.textContent = "Не вдалося скопіювати"; } };
 }
+document.addEventListener("visibilitychange", () => { if (!document.hidden) notifUI().catch(() => {}); });
 notifUI().catch(e => { $("nbody").innerHTML = `<p>Не вдалося налаштувати сповіщення: ${String(e.message || e).replace(/[<&]/g, "")}</p>`; });
 navigator.serviceWorker?.addEventListener("message", e => { if (e.data === "reload") load(); });
 }

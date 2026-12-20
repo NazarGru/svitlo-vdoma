@@ -2,7 +2,6 @@
   "name": "Світло вдома",
   "short_name": "Світло",
   "description": "Графік відключень світла Тернопільобленерго і сповіщення про зміни",
-  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#14142B",
