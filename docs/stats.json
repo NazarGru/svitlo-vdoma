@@ -1,13 +1,21 @@
 {
-  "updated": "2026-12-20T11:10:56.443Z",
+  "updated": "2026-12-20T11:35:56.866Z",
   "today": "2026-12-20",
   "devices": {
     "total": 6,
     "super": 1,
     "admins": 5,
     "users": 0,
+    "premium": 0,
     "iphone": 4,
     "android": 2
+  },
+  "accounts": {
+    "total": 1,
+    "premium": 0,
+    "admins": 0,
+    "users": 1,
+    "devices": 1
   },
   "pushes": {
     "today": 0,
@@ -72,10 +80,16 @@
     ]
   },
   "server": {
-    "runsToday": 166,
+    "runsToday": 171,
     "failedToday": 0,
     "avgSeconds": 22,
-    "lastRun": "2026-12-20T11:10:43Z"
+    "lastRun": "2026-12-20T11:35:30Z"
   },
-  "visitsError": "GoatCounter /stats/total: HTTP 404 {\"error\":\"not found\"}"
+  "visits": {
+    "lastHour": 4,
+    "today": 4,
+    "week": 4,
+    "month": 4
+  },
+  "visitsError": "GoatCounter /stats/hits: HTTP 429 {\"error\": \"rate limited exceeded; try again in 189.449078ms\"}"
 }
