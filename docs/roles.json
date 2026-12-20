@@ -1,15 +1,6 @@
 {
-  "updated": "2026-12-20T12:45:32.653Z",
+  "updated": "2026-12-20T13:22:18.562Z",
   "users": [
-    {
-      "id": "792c28ddb269",
-      "name": "Назар",
-      "role": "super",
-      "address": "",
-      "group": "1.1",
-      "added": "",
-      "kind": "iPhone"
-    },
     {
       "id": "5290321d1ff7",
       "name": "Наталя",
