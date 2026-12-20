@@ -278,6 +278,7 @@ async function myRole(sub) {
   } catch { return undefined; }
 }
 const TG = "gru_boy"; // куди надходять заявки
+const BOT = "svitlo_shumsk_bot"; // бот зі сповіщеннями
 const PRICE = "50 грн/міс";
 const PUSH_ROLES = ["premium", "admin", "super"];
 const ROLE_NAME = { super: "Супер-адмін", admin: "Адмін", premium: "⭐ Преміум", user: "Звичайний" };
@@ -298,7 +299,14 @@ function accUI() {
       <label for="accName">Ім’я</label><input class="in" id="accName" autocomplete="name" value="${esc(pr.name ?? "")}">
       <label for="accPhone">Телефон</label><input class="in" id="accPhone" type="tel" autocomplete="tel" inputmode="tel" value="${esc(pr.phone ?? "")}">
       <div class="row"><button class="btn" id="accSave">Зберегти</button><button class="btn q" id="accOut">Вийти</button></div>
+      <label>Telegram</label>
+      ${pr.tgChat ? `<p>✅ Підключено: сповіщення дублюються в бот @${BOT}. Щоб відключити, напишіть боту /stop.</p>`
+        : `<p>Ті самі сповіщення в Telegram — надійний запасний канал.</p><button class="btn q" id="accTg">Підключити Telegram</button>`}
       <p class="warn" id="accErr" hidden></p>`;
+    const tg = $("accTg"); if (tg) tg.onclick = async () => {
+      try { const url = await A.telegramLink(BOT); tg.outerHTML = `<p>У Telegram натисніть <b>Start</b> (Запустити). Бот підтвердить підключення протягом кількох хвилин.</p>`; location.href = url; }
+      catch (e) { $("accErr").hidden = false; $("accErr").textContent = A.say(e); }
+    };
     $("accSave").onclick = async () => { try { await A.saveProfile($("accName").value, $("accPhone").value); $("accSave").textContent = "Збережено"; } catch (e) { $("accErr").hidden = false; $("accErr").textContent = A.say(e); } };
     $("accOut").onclick = async () => { await A.signOut(); box.hidden = true; $("accBtn").setAttribute("aria-expanded", "false"); };
     const rs = $("accResend"); if (rs) rs.onclick = async () => { try { await A.resend(); rs.textContent = "Лист надіслано. Перевірте також «Спам»."; } catch (e) { rs.textContent = A.say(e); } };

@@ -170,7 +170,7 @@ async function loadStats() {
     h += `<h3>Звідки відкривають (14 днів)</h3>${kv("Значок на екрані", v.app ?? 0)}${kv("Браузер", v.web ?? 0)}`;
     if (v.systems?.length) h += `<h3>Системи (30 днів)</h3>${v.systems.map(([n, c]) => kv(esc(n), c)).join("")}`;
   } else h += `<p>${st.visitsError ? "Лічильник відвідувань не відповідає: " + esc(st.visitsError) : "Лічильник відвідувань ще не підключений."}</p>`;
-  h += `<h3>Сповіщення</h3><div class="tiles">${tile(pu?.today ?? 0, "надіслано сьогодні")}${tile(pu?.week ?? 0, "за 7 днів")}</div>`;
+  h += `<h3>Сповіщення</h3><div class="tiles">${tile(pu?.today ?? 0, "пушів сьогодні")}${tile(pu?.week ?? 0, "пушів за 7 днів")}${tile(pu?.tgToday ?? 0, "у Telegram сьогодні")}${tile(pu?.tgWeek ?? 0, "у Telegram за 7 днів")}</div>`;
   h += `<h3>Пристрої</h3>${kv("Усього", dv.total)}${kv("Супер-адміни / адміни", `${dv.super} / ${dv.admins}`)}${kv("Преміум", dv.premium ?? 0)}${kv("Користувачі без сповіщень", dv.users)}${kv("iPhone / Android", `${dv.iphone} / ${dv.android}`)}`;
   if (st.accounts) h += `<h3>Акаунти</h3>${kv("Усього", st.accounts.total)}${kv("⭐ Преміум", st.accounts.premium)}${kv("Адміни", st.accounts.admins)}${kv("Звичайні", st.accounts.users)}${kv("Пристроїв в акаунтах", st.accounts.devices)}`;
   if (sv) h += `<h3>Сервер</h3>${kv("Перевірок сьогодні", sv.runsToday)}${kv("З помилкою", sv.failedToday)}${kv("Середня тривалість", sv.avgSeconds != null ? sv.avgSeconds + " с" : "—")}${kv("Остання перевірка", hm(sv.lastRun))}`;
@@ -193,7 +193,7 @@ function drawAccounts() {
     const devs = accDevices.filter(d => d.uid === a.uid);
     return `<div class="u" data-uid="${esc(a.uid)}">
       <div><b>${esc(a.name || a.email)}</b> <span class="meta">ID ${esc(a.uid.slice(0, 8).toUpperCase())}</span></div>
-      <div class="meta">${esc(a.email)} · ${esc(a.phone || "без телефону")} · пристроїв: ${devs.length}${devs.length ? " (" + esc(devs.map(d => d.kind).join(", ")) + ")" : ""}</div>
+      <div class="meta">${esc(a.email)} · ${esc(a.phone || "без телефону")}${a.tgChat ? " · Telegram ✅" : ""} · пристроїв: ${devs.length}${devs.length ? " (" + esc(devs.map(d => d.kind).join(", ")) + ")" : ""}</div>
       <div class="row"><select class="arl" aria-label="Роль">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${k === (a.role ?? "user") ? " selected" : ""}>${v}</option>`).join("")}</select><span class="meta ast"></span></div>
     </div>`; }).join("") : "<p>Нікого не знайдено.</p>";
   for (const el of document.querySelectorAll("#accounts .u")) el.querySelector(".arl").onchange = async e => {
