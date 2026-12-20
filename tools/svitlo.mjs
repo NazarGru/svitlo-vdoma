@@ -1,6 +1,7 @@
 // Світло вдома: серверна перевірка графіків Тернопільобленерго для всіх черг населеного пункту і розсилка пуш-сповіщень.
 // Запускається з GitHub Actions: `node tools/svitlo.mjs check` (за розкладом) або `subscribe` (з issue).
 import fs from "node:fs";
+import crypto from "node:crypto";
 
 const API = "https://api-poweron.toe.com.ua/api";
 const SITE = "https://poweron.toe.com.ua";
@@ -9,6 +10,21 @@ const CONFIG = JSON.parse(fs.readFileSync("config.json", "utf8"));
 const SCHEDULE_FILE = "docs/schedule.json";
 const ADDR_FILE = "docs/addresses.json";
 const SUBS_FILE = "subscriptions.json";
+const ROLES_FILE = "docs/roles.json";
+const ROLES = ["user", "admin", "super"]; // сповіщення отримують лише admin і super
+const getsPush = s => s.role === "admin" || s.role === "super";
+// Короткий ідентифікатор пристрою: сторінка рахує такий самий зі своєї підписки.
+const sid = endpoint => crypto.createHash("sha256").update(endpoint).digest("hex").slice(0, 12);
+const isOwner = () => !!process.env.ISSUE_AUTHOR && process.env.ISSUE_AUTHOR === process.env.OWNER;
+// Публічний список ролей для сторінки й адмінки: без адрес підписок і ключів.
+function publishRoles(subs) {
+  const users = subs.map(s => ({ id: sid(s.endpoint), name: s.name ?? "", role: s.role, address: s.address ?? "", group: s.group ?? "", added: s.added ?? "", kind: s.endpoint.includes("apple.com") ? "iPhone" : "Android" }));
+  const prev = readJSON(ROLES_FILE, null);
+  if (prev && JSON.stringify(prev.users) === JSON.stringify(users)) return;
+  writeJSON(ROLES_FILE, { updated: new Date().toISOString(), users });
+}
+const loadSubs = () => readJSON(SUBS_FILE, []).map(s => ({ ...s, role: s.role ?? "admin" })); // старі підписки — адміни
+const hello = sub => ({ title: "Сповіщення увімкнено ✅", body: `${sub.address} · черга ${sub.group}. Напишу, щойно графік зміниться, і попереджу перед вимкненням.`, tag: "svitlo-hello" });
 const ADDR_MAX_AGE = 7 * 864e5; // список адрес оновлюється раз на тиждень
 const WARN = 15;                // за скільки хвилин попереджати
 const WINDOW = 20;              // запуски йдуть раз на ~5 хв з затримками, тому вікно трохи ширше
@@ -131,6 +147,7 @@ async function check() {
   const defGroup = Object.keys(reps)[0];
   let upgraded = false;
   for (const s of subs) if (!s.group) { s.group = defGroup; upgraded = true; } // старі підписки без адреси = адреса за замовчуванням
+  for (const s of subs) if (!s.role) { s.role = "admin"; upgraded = true; } // підписки, додані до появи ролей, — адміни
   // графіки потрібні для черг, на які хтось підписаний, і для черги за замовчуванням; решта — для сторінки
   const today = ymd(new Date()), tomorrow = shiftDay(today, 1);
   const prev = readJSON(SCHEDULE_FILE, null);
@@ -145,7 +162,7 @@ async function check() {
     const same = JSON.stringify(Object.fromEntries(Object.entries(pd).filter(([k]) => k >= today))) === JSON.stringify(days);
     groups[g] = { days, updated: same && prevGroups[g]?.updated ? prevGroups[g].updated : new Date().toISOString() };
     if (!same) changedAny = true;
-    const mine = subs.filter(s => s.group === g);
+    const mine = subs.filter(s => s.group === g && getsPush(s));
     if (!prev || !mine.length) continue;
     // Графік їде разом зі сповіщенням: сторінка показує його одразу, не чекаючи, поки оновиться GitHub Pages.
     const sched = { group: g, days, updated: groups[g].updated };
@@ -163,6 +180,7 @@ async function check() {
     for (const [key, msg] of transitions(g, today, days, sent)) { console.log("Черга", g, msg.title); gone.push(...await pushTo(mine, { ...msg, sched })); sent[key] = new Date().toISOString(); }
   }
   if (gone.length || upgraded) { if (gone.length) console.log("Прибираю підписки, що більше не діють:", gone.length); writeJSON(SUBS_FILE, subs.filter(s => !gone.includes(s.endpoint))); }
+  publishRoles(loadSubs());
   const next = { updated: changedAny || !prev?.updated ? new Date().toISOString() : prev.updated, city: addr.city, defaultGroup: defGroup, groups, sent };
   if (prev && JSON.stringify({ ...prev, updated: 0 }) === JSON.stringify({ ...next, updated: 0 })) { console.log("Без змін"); return; }
   writeJSON(SCHEDULE_FILE, next);
@@ -181,12 +199,36 @@ async function subscribe() {
   if (j.address && !place) throw new Error("Такої адреси немає в списку");
   if (!place) { const reps = representatives(addr), g = Object.keys(reps)[0]; place = { street: CONFIG.address.street, house: CONFIG.address.house, group: g }; }
   if (!place.group) throw new Error("Ця адреса не входить у погодинні відключення");
-  const sub = { endpoint: s.endpoint, keys: { p256dh: String(s.keys.p256dh), auth: String(s.keys.auth) }, group: place.group, address: `${place.street} ${place.house}` };
-  const subs = readJSON(SUBS_FILE, []).filter(x => x.endpoint !== sub.endpoint);
-  subs.push(sub); writeJSON(SUBS_FILE, subs);
-  console.log("Підписок тепер:", subs.length, "| черга", sub.group);
-  await pushTo([sub], { title: "Сповіщення увімкнено ✅", body: `${sub.address} · черга ${sub.group}. Напишу, щойно графік зміниться, і попереджу перед вимкненням.`, tag: "svitlo-hello" });
+  const all = loadSubs();
+  const old = all.find(x => x.endpoint === s.endpoint);
+  // Роль і ім'я задає тільки власник репозиторію; підписка від будь-кого іншого стає «користувачем» без сповіщень.
+  const role = isOwner() && ROLES.includes(j.role) ? j.role : old?.role ?? "user";
+  const name = isOwner() && typeof j.name === "string" ? j.name.trim().slice(0, 40) : old?.name ?? "";
+  const sub = { endpoint: s.endpoint, keys: { p256dh: String(s.keys.p256dh), auth: String(s.keys.auth) }, group: place.group, address: `${place.street} ${place.house}`, role, name, added: old?.added ?? new Date().toISOString() };
+  const subs = all.filter(x => x.endpoint !== sub.endpoint);
+  subs.push(sub); writeJSON(SUBS_FILE, subs); publishRoles(subs);
+  console.log("Підписок тепер:", subs.length, "| черга", sub.group, "| роль", role, "| id", sid(sub.endpoint));
+  if (getsPush(sub)) await pushTo([sub], hello(sub));
+}
+
+// Зміна ролей з адмінки: issue «role» з {changes:[{id, role?, name?, remove?}]}. Лише від власника.
+async function setRoles() {
+  if (!isOwner()) throw new Error("Ролі може змінювати лише власник");
+  const m = (process.env.ISSUE_BODY ?? "").match(/\{[\s\S]*\}/);
+  if (!m) throw new Error("У тексті немає змін");
+  const changes = JSON.parse(m[0]).changes ?? [];
+  let subs = loadSubs();
+  const promoted = [];
+  for (const c of changes) {
+    const s = subs.find(x => sid(x.endpoint) === c.id);
+    if (!s) { console.log("Немає пристрою", c.id); continue; }
+    if (c.remove) { subs = subs.filter(x => x !== s); console.log("Видалено", c.id); continue; }
+    if (typeof c.name === "string") s.name = c.name.trim().slice(0, 40);
+    if (ROLES.includes(c.role) && c.role !== s.role) { if (!getsPush(s) && c.role !== "user") promoted.push(s); s.role = c.role; console.log(c.id, "→", c.role); }
+  }
+  writeJSON(SUBS_FILE, subs); publishRoles(subs);
+  for (const p of promoted) await pushTo([p], hello(p));
 }
 
 const mode = process.argv[2];
-(mode === "subscribe" ? subscribe() : mode === "addresses" ? refreshAddresses(true) : check()).catch(e => { console.error(e.message); process.exit(1); });
+(mode === "subscribe" ? subscribe() : mode === "role" ? setRoles() : mode === "addresses" ? refreshAddresses(true) : check()).catch(e => { console.error(e.message); process.exit(1); });
