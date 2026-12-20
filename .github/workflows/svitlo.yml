@@ -33,12 +33,14 @@ jobs:
         run: node tools/svitlo.mjs check
         env:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
       - name: stats
         if: github.event_name != 'issues'
         continue-on-error: true
         run: node tools/svitlo.mjs stats
         env:
           GOATCOUNTER_TOKEN: ${{ secrets.GOATCOUNTER_TOKEN }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           FORCE_STATS: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.stats == '1' && '1' || '0' }}
