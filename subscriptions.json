@@ -42,5 +42,14 @@
     },
     "group": "1.1",
     "address": "вул. Котляревського 5-А"
+  },
+  {
+    "endpoint": "https://web.push.apple.com/QDSRzlCqwswc-503v7VUEiRLZNyxflDro9oC1ITw5t6vQAbscwCpxd29qr5etKY68-txAMGIlleyGU36NdDlPStTUyAQ7DcD-sXn8RilY1awuVxWWvZ0LI--1z_h_nT5WLKqJg4OS8pWrQz6FzOaPI6C31T5hR8TTchyC7bIvDg",
+    "keys": {
+      "p256dh": "BKT-BGjk4e3sCN_p6rQNq55xIYEYhmICn56rAObdni1h3R0gDqrysIqJZ31BmR5W39PLJ4JDJ5hB1uRksgUdisI",
+      "auth": "DxRuYoJcmZ3xB8thzUGLAg"
+    },
+    "group": "1.1",
+    "address": "вул. Котляревського 5-А"
   }
 ]
