@@ -128,7 +128,9 @@
     // Для адмінки (правила бази дозволяють це лише супер-адміну).
     async allUsers() { const { F, db } = await init(); return (await F.getDocs(F.collection(db, "users"))).docs.map(d => ({ uid: d.id, ...d.data() })); },
     async allDevices() { const { F, db } = await init(); return (await F.getDocs(F.collection(db, "devices"))).docs.map(d => ({ key: d.id, ...d.data() })); },
-    async decide(uid, approve) { const { F, db } = await init(); await F.updateDoc(F.doc(db, "users", uid), approve ? { role: "premium", applied: null } : { applied: null }); },
+    // Схвалення заявки: преміум на місяць від сьогодні (або від кінця ще не завершеного періоду).
+    async decide(uid, approve, until) { const { F, db } = await init(); await F.updateDoc(F.doc(db, "users", uid), approve ? { role: "premium", applied: null, premiumUntil: until ?? null } : { applied: null }); },
+    async setUntil(uid, until) { const { F, db } = await init(); await F.updateDoc(F.doc(db, "users", uid), { premiumUntil: until || null }); },
     async setNote(uid, note) { const { F, db } = await init(); await F.updateDoc(F.doc(db, "users", uid), { note: String(note).trim().slice(0, 80) }); },
     // Видаляє профіль і пристрої людини: сповіщення їй більше не йдуть. Сам вхід (email і пароль) лишається,
     // і якщо людина увійде знову, вона з'явиться як новий звичайний користувач.
