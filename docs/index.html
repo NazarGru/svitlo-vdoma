@@ -315,5 +315,19 @@ notifUI().catch(e => { $("nbody").innerHTML = `<p>Не вдалося налаш
 navigator.serviceWorker?.addEventListener("message", e => { if (e.data === "reload") load(); });
 }
 </script>
+<script>
+// Статистика відкривань (GoatCounter, без cookie). Кожне відкриття сторінки або повернення до неї рахується окремо:
+// /app — зі значка на екрані, /web — у браузері.
+window.goatcounter = { no_onload: true };
+(() => {
+  const path = (matchMedia("(display-mode: standalone)").matches || navigator.standalone === true) ? "/app" : "/web";
+  let last = 0;
+  const count = () => { if (Date.now() - last < 60000) return; last = Date.now(); try { window.goatcounter.count?.({ path }); } catch {} };
+  const s = document.createElement("script");
+  s.async = true; s.src = "https://gc.zgo.at/count.js"; s.dataset.goatcounter = "https://svitlo-vdoma.goatcounter.com/count";
+  s.onload = count; document.head.appendChild(s);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) count(); });
+})();
+</script>
 </body>
 </html>

@@ -33,6 +33,18 @@ label.rm{display:flex;align-items:center;gap:6px;color:var(--gray);font-size:14p
 .btn.q{background:transparent;color:var(--ink);border:1px solid #ffffff40}
 .btn[aria-disabled=true]{opacity:.4;pointer-events:none}
 .ok{color:#7BD88F}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px}
+.tile{background:#ffffff0d;border-radius:12px;padding:10px 12px}
+.tile b{display:block;font-size:28px;line-height:1.1}
+.tile span{color:var(--gray);font-size:13px}
+h3{font-size:15px;margin:16px 0 6px;color:var(--gray);font-weight:600}
+.bars{display:flex;align-items:flex-end;gap:3px;height:80px;border-bottom:1px solid #ffffff33}
+.bars i{flex:1;background:var(--sun);border-radius:3px 3px 0 0;min-height:1px}
+.bars i.z{background:#ffffff1f}
+.axis{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:4px}
+.kv{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid #ffffff14;font-size:15px}
+.kv:first-of-type{border-top:0}
+.kv span{color:var(--gray)}
 .warn{color:#FFB340}
 </style>
 </head>
@@ -44,6 +56,11 @@ label.rm{display:flex;align-items:center;gap:6px;color:var(--gray);font-size:14p
 <main id="app" hidden>
   <div class="top"><h1>Адмінка</h1><a class="back" href="./">← Графік</a></div>
   <p>Сповіщення отримують лише адміни і супер-адміни. Користувач підписаний, але сповіщень не отримує і блоку сповіщень не бачить.</p>
+
+  <section class="card">
+    <h2>Статистика</h2>
+    <div id="stats"><p>Завантажую…</p></div>
+  </section>
 
   <section class="card">
     <h2>Пристрої</h2>
@@ -96,6 +113,7 @@ async function load() {
     return;
   }
   $("deny").hidden = true; $("app").hidden = false;
+  loadStats();
   const order = { super: 0, admin: 1, user: 2 };
   users.sort((a, b) => order[a.role] - order[b.role] || String(a.added).localeCompare(String(b.added)));
   $("users").innerHTML = users.length ? users.map(u => `
@@ -110,6 +128,29 @@ async function load() {
     </div>`).join("") : "<p>Поки немає жодного пристрою.</p>";
   $("users").oninput = $("users").onchange = updateSave;
   updateSave();
+}
+
+async function loadStats() {
+  let st;
+  try { st = await (await fetch("stats.json?t=" + Date.now(), { cache: "no-store" })).json(); } catch { $("stats").innerHTML = "<p>Статистика ще не зібрана. Вона оновлюється приблизно раз на 25 хвилин.</p>"; return; }
+  const v = st.visits, sv = st.server, dv = st.devices, pu = st.pushes;
+  const tf = o => new Intl.DateTimeFormat("uk-UA", { timeZone: "Europe/Kyiv", ...o });
+  const hm = iso => iso ? tf({ hour: "2-digit", minute: "2-digit" }).format(new Date(iso)) : "—";
+  const tile = (n, t) => `<div class="tile"><b>${n ?? "—"}</b><span>${t}</span></div>`;
+  const bars = rows => { if (!rows.length) return "<p>Даних поки немає.</p>"; const mx = Math.max(1, ...rows.map(r => r[1])); return `<div class="bars">${rows.map(([d, n]) => `<i class="${n ? "" : "z"}" style="height:${Math.max(2, n / mx * 100)}%" title="${d}: ${n}"></i>`).join("")}</div><div class="axis"><span>${tf({ day: "numeric", month: "short" }).format(new Date(rows[0][0]))}</span><span>сьогодні</span></div>`; };
+  const kv = (k, x) => `<div class="kv"><span>${k}</span><b>${x}</b></div>`;
+  let h = "";
+  if (v) {
+    h += `<div class="tiles">${tile(v.lastHour, "за останню годину")}${tile(v.today, "сьогодні")}${tile(v.week, "за 7 днів")}${tile(v.month, "за 30 днів")}</div>`;
+    h += `<h3>Відвідувачі за 14 днів</h3>${bars(v.daily ?? [])}`;
+    h += `<h3>Звідки відкривають (14 днів)</h3>${kv("Значок на екрані", v.app ?? 0)}${kv("Браузер", v.web ?? 0)}`;
+    if (v.systems?.length) h += `<h3>Системи (30 днів)</h3>${v.systems.map(([n, c]) => kv(esc(n), c)).join("")}`;
+  } else h += `<p>${st.visitsError ? "Лічильник відвідувань не відповідає: " + esc(st.visitsError) : "Лічильник відвідувань ще не підключений."}</p>`;
+  h += `<h3>Сповіщення</h3><div class="tiles">${tile(pu?.today ?? 0, "надіслано сьогодні")}${tile(pu?.week ?? 0, "за 7 днів")}</div>`;
+  h += `<h3>Пристрої</h3>${kv("Усього", dv.total)}${kv("Супер-адміни / адміни", `${dv.super} / ${dv.admins}`)}${kv("Користувачі (без сповіщень)", dv.users)}${kv("iPhone / Android", `${dv.iphone} / ${dv.android}`)}`;
+  if (sv) h += `<h3>Сервер</h3>${kv("Перевірок сьогодні", sv.runsToday)}${kv("З помилкою", sv.failedToday)}${kv("Середня тривалість", sv.avgSeconds != null ? sv.avgSeconds + " с" : "—")}${kv("Остання перевірка", hm(sv.lastRun))}`;
+  h += `<p class="meta">Статистика оновлена о ${hm(st.updated)}. Відвідувачі рахуються без cookie: одна людина протягом кількох годин — один відвідувач.</p>`;
+  $("stats").innerHTML = h;
 }
 
 function updateSave() {
