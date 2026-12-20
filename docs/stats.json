@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-20T16:31:33.609Z",
+  "updated": "2026-12-20T17:01:38.501Z",
   "today": "2026-12-20",
   "devices": {
     "total": 4,
@@ -18,10 +18,10 @@
     "devices": 3
   },
   "pushes": {
-    "tgToday": 9,
-    "tgWeek": 9,
-    "today": 13,
-    "week": 13,
+    "tgToday": 11,
+    "tgWeek": 11,
+    "today": 20,
+    "week": 20,
     "daily": [
       [
         "2026-12-07",
@@ -77,18 +77,18 @@
       ],
       [
         "2026-12-20",
-        13
+        20
       ]
     ]
   },
   "server": {
-    "runsToday": 233,
+    "runsToday": 239,
     "failedToday": 3,
     "avgSeconds": 47,
-    "lastRun": "2026-12-20T16:31:03Z"
+    "lastRun": "2026-12-20T17:01:20Z"
   },
   "visits": {
-    "lastHour": 3,
+    "lastHour": 0,
     "today": 15,
     "week": 15,
     "month": 15,
