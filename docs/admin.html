@@ -68,6 +68,11 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--gray);font-weight:600}
   <p>Сповіщення отримують преміум-користувачі, адміни і супер-адміни. Звичайний користувач сповіщень не отримує і бачить пропозицію подати заявку.</p>
 
   <section class="card">
+    <h2>Заявки</h2>
+    <div id="apps"><p>Завантажую…</p></div>
+  </section>
+
+  <section class="card">
     <h2>Акаунти</h2>
     <input class="in" id="accFind" placeholder="Пошук: ID, email, ім’я або телефон" aria-label="Пошук акаунта">
     <div id="accounts"><p>Завантажую…</p></div>
@@ -184,7 +189,22 @@ async function loadAccounts() {
   catch (e) { $("accounts").innerHTML = `<p class="warn">${esc(A.say(e))}</p>`; return; }
   const order = { super: 0, admin: 1, premium: 2, user: 3 };
   accounts.sort((a, b) => (order[a.role] ?? 4) - (order[b.role] ?? 4) || String(a.email).localeCompare(String(b.email)));
-  drawAccounts();
+  drawAccounts(); drawApps();
+}
+function drawApps() {
+  const when = a => { try { return new Intl.DateTimeFormat("uk-UA", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Kyiv" }).format(a.applied.toDate ? a.applied.toDate() : new Date(a.applied)); } catch { return ""; } };
+  const list = accounts.filter(a => a.applied && !["premium", "admin", "super"].includes(a.role ?? "user"));
+  $("apps").innerHTML = list.length ? list.map(a => `<div class="u" data-uid="${esc(a.uid)}">
+      <div><b>${esc(a.name || a.email)}</b> <span class="meta">ID ${esc(a.uid.slice(0, 8).toUpperCase())} · ${esc(when(a))}</span></div>
+      <div class="meta">${esc(a.phone || "без телефону")} · ${esc(a.email)}</div>
+      <div class="row"><button class="btn" data-act="ok" style="flex:1;margin-top:0">Схвалити ⭐ Преміум</button><button class="btn q" data-act="no" style="flex:1;margin-top:0">Відхилити</button></div>
+      <p class="meta ast"></p></div>`).join("") : "<p>Нових заявок немає.</p>";
+  for (const el of document.querySelectorAll("#apps .u")) for (const b of el.querySelectorAll("button")) b.onclick = async () => {
+    const uid = el.dataset.uid, ok = b.dataset.act === "ok", st = el.querySelector(".ast");
+    st.textContent = "Зберігаю…";
+    try { await A.decide(uid, ok); const a = accounts.find(x => x.uid === uid); a.applied = null; if (ok) a.role = "premium"; drawApps(); drawAccounts(); }
+    catch (e) { st.textContent = A.say(e); }
+  };
 }
 function drawAccounts() {
   const q = $("accFind").value.trim().toLowerCase().replace(/[\s()-]/g, "");

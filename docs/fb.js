@@ -89,6 +89,12 @@
       await F.updateDoc(F.doc(db, "users", state.user.uid), { name: name.trim().slice(0, 40), phone: phone.trim().slice(0, 20) });
       state.profile = { ...state.profile, name: name.trim(), phone: phone.trim() };
     },
+    // Заявка на сповіщення: супер-адмін бачить її в адмінці, а сервер повідомляє його в Telegram.
+    async apply(on) {
+      const { F, db } = await init();
+      await F.updateDoc(F.doc(db, "users", state.user.uid), { applied: on ? F.serverTimestamp() : null });
+      state.profile = { ...state.profile, applied: on ? new Date() : null };
+    },
     // Одноразовий код для прив'язки Telegram: бот отримує його через /start і записує чат в акаунт.
     async telegramLink(bot) {
       const { F, db } = await init();
@@ -116,6 +122,7 @@
     // Для адмінки (правила бази дозволяють це лише супер-адміну).
     async allUsers() { const { F, db } = await init(); return (await F.getDocs(F.collection(db, "users"))).docs.map(d => ({ uid: d.id, ...d.data() })); },
     async allDevices() { const { F, db } = await init(); return (await F.getDocs(F.collection(db, "devices"))).docs.map(d => ({ key: d.id, ...d.data() })); },
+    async decide(uid, approve) { const { F, db } = await init(); await F.updateDoc(F.doc(db, "users", uid), approve ? { role: "premium", applied: null } : { applied: null }); },
     async setRole(uid, role) { const { F, db } = await init(); await F.updateDoc(F.doc(db, "users", uid), { role }); },
   };
 })();

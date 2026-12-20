@@ -299,10 +299,10 @@ function accUI() {
       <label for="accName">Ім’я</label><input class="in" id="accName" autocomplete="name" value="${esc(pr.name ?? "")}">
       <label for="accPhone">Телефон</label><input class="in" id="accPhone" type="tel" autocomplete="tel" inputmode="tel" value="${esc(pr.phone ?? "")}">
       <div class="row"><button class="btn" id="accSave">Зберегти</button><button class="btn q" id="accOut">Вийти</button></div>
-      <label>Telegram</label>
+      ${!PUSH_ROLES.includes(role) ? "" : `<label>Telegram</label>
       ${pr.tgChat ? `<p>✅ Підключено: сповіщення дублюються в бот @${BOT}. Щоб відключити, напишіть боту /stop.</p>`
         : pr.tgToken ? `<p>⏳ Чекаємо, поки бот підтвердить підключення (до 5 хвилин після <b>Start</b>).</p><button class="btn q" id="accTg">Відкрити бота ще раз</button>`
-        : `<p>Ті самі сповіщення в Telegram — надійний запасний канал.</p><button class="btn q" id="accTg">Підключити Telegram</button>`}
+        : `<p>Ті самі сповіщення в Telegram — надійний запасний канал.</p><button class="btn q" id="accTg">Підключити Telegram</button>`}`}
       <p class="warn" id="accErr" hidden></p>`;
     const tg = $("accTg"); if (tg) tg.onclick = async () => {
       try {
@@ -388,45 +388,53 @@ async function notifUI() {
     $("off").onclick = async () => { if (u) await A.removeDevice(devId); await sub.unsubscribe().catch(() => {}); ls.set("svitlo-devsaved", null); notifUI(); };
     return;
   }
-  const paid = PUSH_ROLES.includes(role);           // преміум є, але на цьому пристрої сповіщення вимкнені
-  head.textContent = paid ? "Сповіщення вимкнені" : invited ? "Сповіщення" : `Сповіщення · ${PRICE}`;
-  const pitch = paid ? "" : `<p>Попередження за 15 хвилин до вимкнення, «світло вимкнули / увімкнули» і графік на завтра, щойно його опублікують.${invited ? "" : ` Вартість — ${PRICE}.`}</p>`;
+  const paid = PUSH_ROLES.includes(role);
+  // Крок 1: увійти. Крок 2: подати заявку й чекати схвалення. Крок 3 (після схвалення): увімкнути сповіщення і, за бажанням, Telegram.
   if (!u && !paid) {
-    box.innerHTML = pitch + `<p>Щоб отримувати сповіщення, увійдіть або зареєструйтесь.</p><button class="btn" id="goAcc">Увійти або зареєструватися</button>`;
+    head.textContent = invited ? "Сповіщення" : `Сповіщення · ${PRICE}`;
+    box.innerHTML = `<p>Попередження за 15 хвилин до вимкнення, «світло вимкнули / увімкнули» і графік на завтра, щойно його опублікують.${invited ? "" : ` Вартість — ${PRICE}.`}</p>
+      <p>Щоб подати заявку, увійдіть або зареєструйтесь.</p><button class="btn" id="goAcc">Увійти або зареєструватися</button>`;
     $("goAcc").onclick = () => { if ($("acct").hidden) $("accBtn").click(); $("acct").scrollIntoView({ behavior: "smooth", block: "center" }); };
     return;
   }
+  if (!paid) {
+    const pr = A.state.profile ?? {};
+    head.textContent = invited ? "Сповіщення" : `Сповіщення · ${PRICE}`;
+    if (pr.applied) {
+      const when = new Intl.DateTimeFormat("uk-UA", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: TZ }).format(pr.applied.toDate ? pr.applied.toDate() : new Date(pr.applied));
+      box.innerHTML = `<p>⏳ Заявку надіслано ${esc(when)}. Назар зв’яжеться з вами${invited ? "" : " щодо оплати"} і підтвердить. Після цього тут з’явиться кнопка «Увімкнути сповіщення».</p>
+        <p>Ваш ID: <b>${esc(A.id(u))}</b></p><button class="linkbtn" id="unapply">Скасувати заявку</button>`;
+      $("unapply").onclick = async () => { await A.apply(false).catch(() => {}); notifUI(); };
+      return;
+    }
+    box.innerHTML = `<p>Попередження за 15 хвилин до вимкнення, «світло вимкнули / увімкнули» і графік на завтра, щойно його опублікують.${invited ? "" : ` Вартість — ${PRICE}.`}</p>
+      <p>Ваш ID: <b>${esc(A.id(u))}</b> · ${esc(pr.phone || "телефон не вказано")}</p>
+      <button class="btn" id="apply">Подати заявку</button>
+      ${pr.phone ? "" : `<p class="id">Додайте телефон у профілі (кнопка 👤 угорі), щоб з вами могли зв’язатися.</p>`}<p class="warn" id="apErr" hidden></p>`;
+    $("apply").onclick = async () => {
+      try { await A.apply(true); notifUI(); }
+      catch (e) { $("apErr").hidden = false; $("apErr").textContent = A.say(e); }
+    };
+    return;
+  }
+  head.textContent = role === "premium" ? "Сповіщення · ⭐ Преміум" : "Сповіщення";
   if (iOS && !standalone) {
-    box.innerHTML = pitch + `<p>На iPhone сповіщення працюють тільки зі значка на початковому екрані:</p><p>1. Натисніть «Поділитися» внизу Safari.<br>2. Виберіть «На початковий екран» → «Додати».<br>3. Відкрийте «Світло» з нового значка й увійдіть там.</p>`;
+    box.innerHTML = `<p>✅ Доступ до сповіщень підтверджено.</p><p>На iPhone сповіщення працюють тільки зі значка на початковому екрані:</p><p>1. Натисніть «Поділитися» внизу Safari.<br>2. Виберіть «На початковий екран» → «Додати».<br>3. Відкрийте «Світло» з нового значка, увійдіть і натисніть «Увімкнути сповіщення».</p>`;
     return;
   }
-  if (!supported) { box.innerHTML = pitch + `<p>Цей браузер не підтримує сповіщення. На iPhone потрібна iOS 16.4 або новіша.</p>`; return; }
-  const askPermission = async () => {
+  if (!supported) { box.innerHTML = `<p>Цей браузер не підтримує сповіщення. На iPhone потрібна iOS 16.4 або новіша.</p>`; return; }
+  box.innerHTML = `<p>✅ Доступ до сповіщень підтверджено.</p><button class="btn" id="sub">Увімкнути сповіщення на цьому пристрої</button>
+    ${u ? `<p class="id">Також можна отримувати їх у Telegram: 👤 угорі → «Підключити Telegram».</p>` : ""}`;
+  $("sub").onclick = async () => {
     const p = await Notification.requestPermission();
-    if (p !== "granted") { box.insertAdjacentHTML("beforeend", `<p>Дозвіл не надано. Його можна ввімкнути в Параметрах → Сповіщення → Світло.</p>`); return null; }
-    return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) });
-  };
-  if (paid) {
-    box.innerHTML = `<button class="btn" id="sub">Увімкнути сповіщення</button>`;
-    $("sub").onclick = async () => { if (await askPermission()) notifUI(); };
-    return;
-  }
-  // Звичайний акаунт: заявка в Telegram з ID, email і телефоном. Дозвіл на сповіщення беремо одразу,
-  // щоб після підтвердження преміуму сповіщення пішли без жодних дій.
-  const pr = A.state.profile ?? {};
-  box.innerHTML = pitch + (sent ? `<p>✅ Заявку надіслано. Щойно Назар її підтвердить, сповіщення почнуть приходити.</p>` : "")
-    + `<p>Ваш ID: <b>${esc(A.id(u))}</b> · ${esc(pr.phone || "телефон не вказано")}</p>`
-    + `<button class="btn${sent ? " q" : ""}" id="apply">${sent ? "Надіслати заявку ще раз" : "Подати заявку в Telegram"}</button>`
-    + (pr.phone ? "" : `<p class="id">Додайте телефон у профілі (кнопка 👤 угорі).</p>`);
-  $("apply").onclick = async () => {
-    const s = sub ?? await askPermission();
-    if (!s) return;
-    if (!sub) { try { await A.saveDevice(s, place, await sha(s.endpoint)); } catch {} }
-    const text = `Заявка на сповіщення «Світло вдома»\nID: ${A.id(u)}\nEmail: ${u.email}\nІм’я: ${pr.name || "—"}\nТелефон: ${pr.phone || "—"}\nАдреса: ${place ? shortStreet(place.street) + " " + place.house + ", черга " + place.group : "за замовчуванням"}`;
-    ls.set("svitlo-sent", "1"); sent = true;
-    const tgApp = `tg://resolve?domain=${TG}&text=${encodeURIComponent(text)}`, tgWeb = `https://t.me/${TG}?text=${encodeURIComponent(text)}`;
-    box.insertAdjacentHTML("beforeend", `<p>Якщо Telegram не відкрився сам:</p><a class="btn q" href="https://web.telegram.org/k/#?tgaddr=${encodeURIComponent(tgApp)}" target="_blank" rel="noopener">Відкрити в Telegram Web</a><a class="btn q" href="${tgWeb.replace("https://t.me/", "https://telegram.me/")}" target="_blank" rel="noopener">Ще один спосіб (telegram.me)</a>`);
-    location.href = tgApp;
+    if (p !== "granted") {
+      const how = iOS ? "Параметри → Сповіщення → Світло → Дозволити."
+        : /Android/.test(navigator.userAgent) ? "Налаштування → Програми → Chrome → Сповіщення, а також ⋮ → значок ⓘ біля адреси → Дозволи → Сповіщення."
+        : "Натисніть значок ліворуч від адреси сайту (🔒 або ⚙) → Сповіщення → Дозволити, і оновіть сторінку.";
+      box.insertAdjacentHTML("beforeend", `<p class="warn">Браузер заблокував сповіщення для цього сайту. Щоб увімкнути: ${how}</p>`); return;
+    }
+    await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) });
+    notifUI();
   };
 }
 document.addEventListener("visibilitychange", async () => { if (document.hidden) return; if (A.state.user) { await A.refresh().catch(() => {}); accUI(); } notifUI().catch(() => {}); });
