@@ -257,6 +257,8 @@ async function tgPoll() {
     if (code) {
       const acc = users.find(x => x.tgToken === code);
       console.log("Telegram /start, код", acc ? "знайдено" : "не знайдено");
+      const linked = !acc && users.find(x => String(x.tgChat) === String(chat));
+      if (linked) { await tgSend(chat, `✅ Telegram уже підключено до акаунта ${esc(linked.email ?? "")}.`); continue; }
       if (!acc) { await tgSend(chat, "Код застарів. Відкрийте «Світло вдома» → 👤 → «Підключити Telegram» ще раз."); continue; }
       await fsPatch("users", acc._id, { tgChat: String(chat), tgToken: null });
       acc.tgChat = String(chat); acc.tgToken = null;
