@@ -243,9 +243,11 @@ async function tgRecipients(defGroup) {
 async function tgSupers() { return (await accountData()).users.filter(u => u.tgChat && u.role === "super").map(u => u.tgChat); }
 // Повідомлення боту обробляються під час кожної перевірки (раз на кілька хвилин): /start КОД прив'язує акаунт, /stop відв'язує.
 async function tgPoll() {
-  if (!TG || !SA) return;
+  if (!TG || !SA) { console.log("Telegram вимкнено:", !TG ? "немає токена" : "немає FIREBASE_SA"); return; }
   const j = await tgApi("getUpdates", { timeout: 0, allowed_updates: ["message"] });
+  if (!j.ok) console.log("Telegram getUpdates:", j.error_code, j.description);
   const ups = j.result ?? [];
+  console.log("Telegram: нових повідомлень боту", ups.length);
   if (!ups.length) return;
   const { users } = await accountData();
   for (const u of ups) {
@@ -254,6 +256,7 @@ async function tgPoll() {
     const code = text.match(/^\/start\s+([A-Za-z0-9_-]{8,64})$/)?.[1];
     if (code) {
       const acc = users.find(x => x.tgToken === code);
+      console.log("Telegram /start, код", acc ? "знайдено" : "не знайдено");
       if (!acc) { await tgSend(chat, "Код застарів. Відкрийте «Світло вдома» → 👤 → «Підключити Telegram» ще раз."); continue; }
       await fsPatch("users", acc._id, { tgChat: String(chat), tgToken: null });
       acc.tgChat = String(chat); acc.tgToken = null;
