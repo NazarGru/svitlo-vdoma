@@ -16,6 +16,9 @@ const STATS_EVERY = 25 * 60e3; // статистика оновлюється р
 let pushedOk = 0;
 const ROLES = ["user", "premium", "admin", "super"]; // premium — користувач з платними сповіщеннями
 const getsPush = s => s.role === "premium" || s.role === "admin" || s.role === "super";
+const todayKyiv = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv" }).format(new Date());
+// Преміум з терміном: після premiumUntil (останній оплачений день) — як звичайний користувач.
+const effRole = u => (u.role ?? "user") === "premium" && u.premiumUntil && u.premiumUntil < todayKyiv() ? "expired" : u.role ?? "user";
 // Короткий ідентифікатор пристрою: сторінка рахує такий самий зі своєї підписки.
 const sid = endpoint => crypto.createHash("sha256").update(endpoint).digest("hex").slice(0, 12);
 const isOwner = () => !!process.env.ISSUE_AUTHOR && process.env.ISSUE_AUTHOR === process.env.OWNER;
@@ -193,7 +196,7 @@ async function accountData() {
 }
 async function accountSubs(defGroup) {
   const { users, devices } = await accountData();
-  const role = Object.fromEntries(users.map(u => [u._id, u.role ?? "user"]));
+  const role = Object.fromEntries(users.map(u => [u._id, effRole(u)]));
   return devices.filter(d => d.endpoint && d.keys?.p256dh && d.keys?.auth)
     .map(d => ({ endpoint: d.endpoint, keys: d.keys, group: d.group || defGroup, role: role[d.uid] ?? "user", fsKey: d._id }));
 }
@@ -235,7 +238,7 @@ const tgText = p => `<b>${esc(p.title)}</b>\n${esc(p.body ?? "")}`;
 // Хто отримує сповіщення в Telegram: акаунти з преміумом/адміном і підключеним ботом. Черга — з їхнього пристрою.
 async function tgRecipients(defGroup) {
   const { users, devices } = await accountData();
-  return users.filter(u => u.tgChat && getsPush({ role: u.role ?? "user" })).map(u => {
+  return users.filter(u => u.tgChat && getsPush({ role: effRole(u) })).map(u => {
     const d = devices.filter(x => x.uid === u._id && x.group).sort((a, b) => String(b.updated).localeCompare(String(a.updated)))[0];
     return { chat: u.tgChat, group: u.address?.group || d?.group || defGroup, role: u.role };
   });
@@ -279,7 +282,7 @@ async function tgPoll() {
 async function tgApplications() {
   if (!SA) return;
   const { users } = await accountData();
-  const fresh = users.filter(u => u.applied && u.appliedSeen !== u.applied && !getsPush({ role: u.role ?? "user" }));
+  const fresh = users.filter(u => u.applied && u.appliedSeen !== u.applied && !getsPush({ role: effRole(u) }));
   if (!fresh.length) return;
   const supers = await tgSupers();
   for (const u of fresh) {
@@ -287,6 +290,29 @@ async function tgApplications() {
     for (const c of supers) await tgSend(c, text);
     await fsPatch("users", u._id, { appliedSeen: u.applied });
     console.log("Заявка", u._id.slice(0, 8), supers.length ? "— повідомлено" : "— немає кому повідомити");
+  }
+}
+
+// Термін підписки: нагадування за 3 дні і повідомлення, коли закінчилась (людині — пуш і Telegram, тобі — Telegram).
+const addDays = (k, n) => { const [y, m, d] = k.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+async function subscriptionTerms() {
+  if (!SA) return;
+  const { users, devices } = await accountData();
+  const today = todayKyiv(), supers = await tgSupers();
+  for (const u of users) {
+    if ((u.role ?? "user") !== "premium" || !u.premiumUntil) continue;
+    const devs = devices.filter(d => d.uid === u._id && d.endpoint && d.keys?.p256dh).map(d => ({ endpoint: d.endpoint, keys: d.keys }));
+    const tell = async (title, body) => { await pushTo(devs, { title, body, tag: "svitlo-term" }); if (u.tgChat) await tgSend(u.tgChat, tgText({ title, body })); };
+    if (u.premiumUntil < today && u.expiredSeen !== u.premiumUntil) {
+      await tell("Підписку на сповіщення завершено", "Оплачений період закінчився. Щоб поновити, відкрийте «Світло вдома» → «Поновити підписку».");
+      for (const c of supers) await tgSend(c, `⌛ Закінчилась підписка: ${esc(u.name || u.email || "")} (ID ${esc(u._id.slice(0, 8).toUpperCase())}${u.note ? ", " + esc(u.note) : ""}).`);
+      await fsPatch("users", u._id, { expiredSeen: u.premiumUntil });
+      console.log("Підписка завершилась:", u._id.slice(0, 8));
+    } else if (u.premiumUntil >= today && u.premiumUntil <= addDays(today, 3) && u.remindSeen !== u.premiumUntil) {
+      await tell("Підписка скоро закінчиться", `Сповіщення оплачено до ${u.premiumUntil.split("-").reverse().join(".")} включно. Щоб не втратити їх, поновіть підписку.`);
+      await fsPatch("users", u._id, { remindSeen: u.premiumUntil });
+      console.log("Нагадування про термін:", u._id.slice(0, 8));
+    }
   }
 }
 
@@ -301,6 +327,7 @@ async function health(prevHealth, okNow, reason) {
 async function check() {
   try { await tgPoll(); } catch (e) { console.log("Telegram опитування:", e.message); }
   try { await tgApplications(); } catch (e) { console.log("Заявки:", e.message); }
+  try { await subscriptionTerms(); } catch (e) { console.log("Терміни підписок:", e.message); }
   let addr;
   try { addr = await refreshAddresses(false); }
   catch (e) { const prevS = readJSON(SCHEDULE_FILE, {}); prevS.health = await health(prevS.health, false, e.message); writeJSON(SCHEDULE_FILE, prevS); throw e; }
