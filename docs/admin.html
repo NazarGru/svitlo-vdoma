@@ -282,7 +282,7 @@ async function loadInvites() {
   }
 }
 async function shareLink(url, btn) {
-  try { if (navigator.share) { await navigator.share({ title: "Світло вдома", text: "Сповіщення про відключення світла:", url }); return; } } catch {}
+  try { if (navigator.share) { await navigator.share({ url }); /* лише посилання: з текстом «Скопіювати» копіює і текст, і Safari шукає його в Google */ return; } } catch {}
   try { await navigator.clipboard.writeText(url); btn.textContent = "Скопійовано"; } catch { btn.textContent = "Не вдалося"; }
 }
 $("invMake").onclick = async () => {
