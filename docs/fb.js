@@ -92,8 +92,13 @@
     // Одноразовий код для прив'язки Telegram: бот отримує його через /start і записує чат в акаунт.
     async telegramLink(bot) {
       const { F, db } = await init();
-      const code = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, "0")).join("");
-      await F.updateDoc(F.doc(db, "users", state.user.uid), { tgToken: code });
+      // Той самий код, поки бот його не використав: інакше повторне натискання робить старе посилання недійсним.
+      let code = state.profile?.tgToken;
+      if (!code) {
+        code = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, "0")).join("");
+        await F.updateDoc(F.doc(db, "users", state.user.uid), { tgToken: code });
+        state.profile = { ...state.profile, tgToken: code };
+      }
       return `https://t.me/${bot}?start=${code}`;
     },
     // Пристрій акаунта: сюди сервер надсилає сповіщення, якщо в акаунта є преміум.

@@ -301,6 +301,7 @@ function accUI() {
       <div class="row"><button class="btn" id="accSave">Зберегти</button><button class="btn q" id="accOut">Вийти</button></div>
       <label>Telegram</label>
       ${pr.tgChat ? `<p>✅ Підключено: сповіщення дублюються в бот @${BOT}. Щоб відключити, напишіть боту /stop.</p>`
+        : pr.tgToken ? `<p>⏳ Чекаємо, поки бот підтвердить підключення (до 5 хвилин після <b>Start</b>).</p><button class="btn q" id="accTg">Відкрити бота ще раз</button>`
         : `<p>Ті самі сповіщення в Telegram — надійний запасний канал.</p><button class="btn q" id="accTg">Підключити Telegram</button>`}
       <p class="warn" id="accErr" hidden></p>`;
     const tg = $("accTg"); if (tg) tg.onclick = async () => {
