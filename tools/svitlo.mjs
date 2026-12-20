@@ -278,6 +278,32 @@ async function tgPoll() {
   await tgApi("getUpdates", { offset: ups[ups.length - 1].update_id + 1, timeout: 0 }); // позначаємо як прочитані
 }
 
+// Запрошення: анонімний акаунт приносить joinCode; якщо запрошення дійсне — даємо роль і термін з нього.
+async function fsGet(col, id) {
+  const r = await fetch(`https://firestore.googleapis.com/v1/projects/${SA.project_id}/databases/(default)/documents/${col}/${id}`, { headers: { Authorization: "Bearer " + await fsAuth() } });
+  if (!r.ok) return null;
+  const d = await r.json();
+  return { _id: id, ...fsObj(d.fields ?? {}) };
+}
+const addMonthsK = (k, n) => { const [y, m, d] = k.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + n, d)).toISOString().slice(0, 10); };
+async function processInvites() {
+  if (!SA) return;
+  const { users } = await accountData();
+  for (const u of users.filter(x => x.joinCode)) {
+    const inv = /^[0-9a-f]{16}$/.test(u.joinCode) ? await fsGet("invites", u.joinCode) : null;
+    if (!inv || (inv.usedBy && inv.usedBy !== u._id)) { await fsPatch("users", u._id, { joinCode: null }); u.joinCode = null; console.log("Запрошення недійсне для", u._id.slice(0, 8)); continue; }
+    const months = Number(inv.months) || 0, until = months ? addMonthsK(todayKyiv(), months) : null;
+    const patch = { role: inv.role || "premium", premiumUntil: until, joinCode: null };
+    if (inv.name && !u.name) patch.name = inv.name;
+    if (inv.note) patch.note = inv.note;
+    await fsPatch("users", u._id, patch);
+    await fsPatch("invites", inv._id, { usedBy: u._id });
+    Object.assign(u, patch);
+    for (const c of await tgSupers()) await tgSend(c, `🔗 Запрошення використано: ${esc(inv.name || "")}${inv.note ? " (" + esc(inv.note) + ")" : ""} — ${patch.role === "premium" ? "⭐ Преміум" : esc(patch.role)}${until ? " до " + until.split("-").reverse().join(".") : ", безстроково"}.`);
+    console.log("Запрошення прийнято:", u._id.slice(0, 8));
+  }
+}
+
 // Нові заявки на сповіщення — повідомлення супер-адміну в Telegram (один раз на заявку).
 async function tgApplications() {
   if (!SA) return;
@@ -326,6 +352,7 @@ async function health(prevHealth, okNow, reason) {
 
 async function check() {
   try { await tgPoll(); } catch (e) { console.log("Telegram опитування:", e.message); }
+  try { await processInvites(); } catch (e) { console.log("Запрошення:", e.message); }
   try { await tgApplications(); } catch (e) { console.log("Заявки:", e.message); }
   try { await subscriptionTerms(); } catch (e) { console.log("Терміни підписок:", e.message); }
   let addr;
