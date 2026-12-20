@@ -64,7 +64,7 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--gray);font-weight:600}
   </section>
 </main>
 <main id="app" hidden>
-  <div class="top"><h1>Адмінка</h1><a class="back" href="./">← Графік</a></div>
+  <div class="top"><h1>Адмінка</h1><div style="display:flex;gap:8px"><button class="back" id="reload" aria-label="Оновити дані" style="background:transparent;font:inherit;font-size:20px;width:44px;justify-content:center">↻</button><a class="back" href="./">← Графік</a></div></div>
   <p>Сповіщення отримують преміум-користувачі, адміни і супер-адміни. Звичайний користувач сповіщень не отримує і бачить пропозицію подати заявку.</p>
 
   <section class="card">
@@ -266,6 +266,10 @@ $("invite").textContent = inv;
 $("copyInvite").onclick = async () => { try { await navigator.clipboard.writeText(inv); $("copyInvite").textContent = "Скопійовано"; } catch { $("copyInvite").textContent = "Не вдалося скопіювати"; } };
 for (const id of ["save", "add"]) $(id).addEventListener("click", () => setTimeout(load, 60000));
 $("deny").hidden = false;
+$("reload").onclick = async () => {
+  const b = $("reload"); b.disabled = true; b.textContent = "…";
+  try { await load(); } finally { b.disabled = false; b.textContent = "↻"; }
+};
 load();
 }
 </script>
