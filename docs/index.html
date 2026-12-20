@@ -294,14 +294,14 @@ function accUI() {
     const pr = st.profile ?? {}, role = pr.role ?? "user";
     box.innerHTML = `<p><b>${esc(u.email)}</b></p>
       <p>Ваш ID: <b>${esc(A.id(u))}</b> · статус: <span class="${role === "user" ? "" : "prem"}">${esc(ROLE_NAME[role] ?? role)}</span></p>
-      ${u.emailVerified ? "" : `<p class="warn">Підтвердіть email: ми надіслали лист на цю адресу.</p><button class="linkbtn" id="accResend">Надіслати лист ще раз</button>`}
+      ${u.emailVerified ? "" : `<p class="warn">Підтвердіть email: ми надіслали лист на цю адресу. Якщо його немає у «Вхідних», перевірте папку «Спам» і позначте лист як «Не спам».</p><button class="linkbtn" id="accResend">Надіслати лист ще раз</button>`}
       <label for="accName">Ім’я</label><input class="in" id="accName" autocomplete="name" value="${esc(pr.name ?? "")}">
       <label for="accPhone">Телефон</label><input class="in" id="accPhone" type="tel" autocomplete="tel" inputmode="tel" value="${esc(pr.phone ?? "")}">
       <div class="row"><button class="btn" id="accSave">Зберегти</button><button class="btn q" id="accOut">Вийти</button></div>
       <p class="warn" id="accErr" hidden></p>`;
     $("accSave").onclick = async () => { try { await A.saveProfile($("accName").value, $("accPhone").value); $("accSave").textContent = "Збережено"; } catch (e) { $("accErr").hidden = false; $("accErr").textContent = A.say(e); } };
     $("accOut").onclick = async () => { await A.signOut(); box.hidden = true; $("accBtn").setAttribute("aria-expanded", "false"); };
-    const rs = $("accResend"); if (rs) rs.onclick = async () => { try { await A.resend(); rs.textContent = "Лист надіслано"; } catch (e) { rs.textContent = A.say(e); } };
+    const rs = $("accResend"); if (rs) rs.onclick = async () => { try { await A.resend(); rs.textContent = "Лист надіслано. Перевірте також «Спам»."; } catch (e) { rs.textContent = A.say(e); } };
     return;
   }
   const up = accMode === "up";
@@ -327,7 +327,7 @@ function accUI() {
   const f = $("accForgot"); if (f) f.onclick = async () => {
     const em = $("accEmail").value.trim();
     if (!em) return err("Вкажіть email, і ми надішлемо посилання для нового пароля.");
-    try { await A.reset(em); err(""); f.textContent = "Посилання надіслано на " + em; } catch (e) { err(A.say(e)); }
+    try { await A.reset(em); err(""); f.textContent = "Посилання надіслано на " + em + ". Якщо листа немає, перевірте «Спам»."; } catch (e) { err(A.say(e)); }
   };
 }
 $("accBtn").onclick = async () => {
