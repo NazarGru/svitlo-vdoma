@@ -143,6 +143,52 @@ function transitions(group, today, days, sent) {
   return out;
 }
 
+// ---------- акаунти (Firestore) ----------
+// Сервер читає базу службовим ключем із секрету FIREBASE_SA (JSON з консолі Firebase).
+let fsToken = null;
+const SA = (() => { try { return process.env.FIREBASE_SA ? JSON.parse(process.env.FIREBASE_SA) : null; } catch { console.log("FIREBASE_SA не є JSON"); return null; } })();
+async function fsAuth() {
+  if (fsToken) return fsToken;
+  const now = Math.floor(Date.now() / 1000), b64u = o => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const head = b64u({ alg: "RS256", typ: "JWT" }), body = b64u({ iss: SA.client_email, scope: "https://www.googleapis.com/auth/datastore", aud: SA.token_uri, iat: now, exp: now + 3000 });
+  const sig = crypto.createSign("RSA-SHA256").update(`${head}.${body}`).sign(SA.private_key, "base64url");
+  const r = await fetch(SA.token_uri, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${head}.${body}.${sig}` }) });
+  if (!r.ok) throw new Error("Firebase токен: HTTP " + r.status);
+  return (fsToken = (await r.json()).access_token);
+}
+const fsVal = v => v == null ? null : "stringValue" in v ? v.stringValue : "integerValue" in v ? Number(v.integerValue) : "booleanValue" in v ? v.booleanValue
+  : "timestampValue" in v ? v.timestampValue : "mapValue" in v ? fsObj(v.mapValue.fields ?? {}) : "nullValue" in v ? null : "arrayValue" in v ? (v.arrayValue.values ?? []).map(fsVal) : null;
+const fsObj = f => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, fsVal(v)]));
+async function fsList(col) {
+  const base = `https://firestore.googleapis.com/v1/projects/${SA.project_id}/databases/(default)/documents/${col}?pageSize=300`;
+  const out = []; let page = "";
+  do {
+    const r = await fetch(base + (page ? "&pageToken=" + page : ""), { headers: { Authorization: "Bearer " + await fsAuth() } });
+    if (!r.ok) throw new Error(`Firestore ${col}: HTTP ${r.status}`);
+    const j = await r.json();
+    for (const d of j.documents ?? []) out.push({ _id: d.name.split("/").pop(), ...fsObj(d.fields ?? {}) });
+    page = j.nextPageToken ?? "";
+  } while (page);
+  return out;
+}
+async function fsDelete(col, id) {
+  await fetch(`https://firestore.googleapis.com/v1/projects/${SA.project_id}/databases/(default)/documents/${col}/${id}`, { method: "DELETE", headers: { Authorization: "Bearer " + await fsAuth() } }).catch(() => {});
+}
+// Пристрої акаунтів у тому ж вигляді, що й підписки з subscriptions.json; роль береться з акаунта.
+let accountsCache = null;
+async function accountData() {
+  if (!SA) return { users: [], devices: [] };
+  if (accountsCache) return accountsCache;
+  try { const [users, devices] = await Promise.all([fsList("users"), fsList("devices")]); return (accountsCache = { users, devices }); }
+  catch (e) { console.log("Акаунти:", e.message); return { users: [], devices: [] }; }
+}
+async function accountSubs(defGroup) {
+  const { users, devices } = await accountData();
+  const role = Object.fromEntries(users.map(u => [u._id, u.role ?? "user"]));
+  return devices.filter(d => d.endpoint && d.keys?.p256dh && d.keys?.auth)
+    .map(d => ({ endpoint: d.endpoint, keys: d.keys, group: d.group || defGroup, role: role[d.uid] ?? "user", fsKey: d._id }));
+}
+
 async function check() {
   const addr = await refreshAddresses(false);
   const reps = representatives(addr);
@@ -151,6 +197,10 @@ async function check() {
   let upgraded = false;
   for (const s of subs) if (!s.group) { s.group = defGroup; upgraded = true; } // старі підписки без адреси = адреса за замовчуванням
   for (const s of subs) if (!s.role) { s.role = "admin"; upgraded = true; } // підписки, додані до появи ролей, — адміни
+  // Плюс пристрої акаунтів (вхід на сайті). Одна адреса підписки — одне сповіщення.
+  const known = new Set(subs.map(s => s.endpoint));
+  const accSubs = (await accountSubs(defGroup)).filter(s => !known.has(s.endpoint) && (known.add(s.endpoint), true));
+  const everyone = [...subs, ...accSubs];
   // графіки потрібні для черг, на які хтось підписаний, і для черги за замовчуванням; решта — для сторінки
   const today = ymd(new Date()), tomorrow = shiftDay(today, 1);
   const prev = readJSON(SCHEDULE_FILE, null);
@@ -165,7 +215,7 @@ async function check() {
     const same = JSON.stringify(Object.fromEntries(Object.entries(pd).filter(([k]) => k >= today))) === JSON.stringify(days);
     groups[g] = { days, updated: same && prevGroups[g]?.updated ? prevGroups[g].updated : new Date().toISOString() };
     if (!same) changedAny = true;
-    const mine = subs.filter(s => s.group === g && getsPush(s));
+    const mine = everyone.filter(s => s.group === g && getsPush(s));
     if (!prev || !mine.length) continue;
     // Графік їде разом зі сповіщенням: сторінка показує його одразу, не чекаючи, поки оновиться GitHub Pages.
     const sched = { group: g, days, updated: groups[g].updated };
@@ -182,6 +232,7 @@ async function check() {
     }
     for (const [key, msg] of transitions(g, today, days, sent)) { console.log("Черга", g, msg.title); gone.push(...await pushTo(mine, { ...msg, sched })); sent[key] = new Date().toISOString(); }
   }
+  for (const s of accSubs) if (gone.includes(s.endpoint)) await fsDelete("devices", s.fsKey);
   if (gone.length || upgraded) { if (gone.length) console.log("Прибираю підписки, що більше не діють:", gone.length); writeJSON(SUBS_FILE, subs.filter(s => !gone.includes(s.endpoint))); }
   publishRoles(loadSubs());
   // Лічильник надісланих сповіщень по днях (для статистики в адмінці), лише останні 31 день.
@@ -261,6 +312,11 @@ async function stats(force) {
   out.devices = { total: subs.length, super: subs.filter(s => s.role === "super").length, admins: subs.filter(s => s.role === "admin").length, users: subs.filter(s => s.role === "user").length, premium: subs.filter(s => s.role === "premium").length,
     iphone: subs.filter(s => s.endpoint.includes("apple.com")).length, android: subs.filter(s => !s.endpoint.includes("apple.com")).length };
 
+  const acc = await accountData();
+  if (SA) {
+    const by = r => acc.users.filter(u => (u.role ?? "user") === r).length;
+    out.accounts = { total: acc.users.length, premium: by("premium"), admins: by("admin") + by("super"), users: by("user"), devices: acc.devices.length };
+  }
   const pushes = readJSON(SCHEDULE_FILE, {}).pushes ?? {};
   const days = n => Array.from({ length: n }, (_, i) => shiftDay(today, i - n + 1));
   out.pushes = { today: pushes[today] ?? 0, week: days(7).reduce((a, d) => a + (pushes[d] ?? 0), 0), daily: days(14).map(d => [d, pushes[d] ?? 0]) };
