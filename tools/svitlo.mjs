@@ -247,6 +247,7 @@ function kyivMidnight(day) {
 }
 async function gc(path, params) {
   const r = await fetch(`https://svitlo-vdoma.goatcounter.com/api/v0${path}?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${process.env.GOATCOUNTER_TOKEN}`, "Content-Type": "application/json" } });
+  if (r.status === 404) return {}; // GoatCounter відповідає 404, поки за період немає жодного відвідування
   if (!r.ok) throw new Error(`GoatCounter ${path}: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
   return r.json();
 }
