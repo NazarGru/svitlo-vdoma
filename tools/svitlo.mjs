@@ -237,7 +237,7 @@ async function tgRecipients(defGroup) {
   const { users, devices } = await accountData();
   return users.filter(u => u.tgChat && getsPush({ role: u.role ?? "user" })).map(u => {
     const d = devices.filter(x => x.uid === u._id && x.group).sort((a, b) => String(b.updated).localeCompare(String(a.updated)))[0];
-    return { chat: u.tgChat, group: d?.group ?? defGroup, role: u.role };
+    return { chat: u.tgChat, group: u.address?.group || d?.group || defGroup, role: u.role };
   });
 }
 async function tgSupers() { return (await accountData()).users.filter(u => u.tgChat && u.role === "super").map(u => u.tgChat); }
