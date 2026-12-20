@@ -29,3 +29,21 @@ self.addEventListener("notificationclick", e => {
     return self.clients.openWindow("./");
   })());
 });
+
+// Сторінки й скрипти завжди беремо свіжі з мережі (GitHub Pages кешує їх до 10 хвилин),
+// а збережену копію — лише коли немає інтернету.
+self.addEventListener("fetch", e => {
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== "GET" || url.origin !== self.location.origin) return;
+  if (!/\.(html|js|json|txt)$|\/$/.test(url.pathname)) return;
+  e.respondWith((async () => {
+    const cache = await caches.open("svitlo-pages");
+    try {
+      const res = await fetch(req, { cache: "no-store" });
+      if (res.ok) cache.put(req, res.clone()).catch(() => {});
+      return res;
+    } catch {
+      return (await cache.match(req)) || (await cache.match(req, { ignoreSearch: true })) || Response.error();
+    }
+  })());
+});
