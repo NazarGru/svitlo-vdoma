@@ -296,8 +296,10 @@ function kyivMidnight(day) {
   const mins = mm ? Number(mm[1]) * 60 + Math.sign(Number(mm[1])) * Number(mm[2] ?? 0) : 120;
   return new Date(guess - mins * 60e3);
 }
-async function gc(path, params) {
+async function gc(path, params, tries = 3) {
+  await new Promise(r => setTimeout(r, 400)); // у GoatCounter не більше 4 запитів за секунду
   const r = await fetch(`https://svitlo-vdoma.goatcounter.com/api/v0${path}?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${process.env.GOATCOUNTER_TOKEN}`, "Content-Type": "application/json" } });
+  if (r.status === 429 && tries > 1) { await new Promise(r => setTimeout(r, 1500)); return gc(path, params, tries - 1); }
   if (r.status === 404) return {}; // GoatCounter відповідає 404, поки за період немає жодного відвідування
   if (!r.ok) throw new Error(`GoatCounter ${path}: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
   return r.json();
