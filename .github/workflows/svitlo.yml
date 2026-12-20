@@ -23,7 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # Завжди найсвіжіша версія: запуск, що чекав у черзі, не повинен бачити старий графік і слати сповіщення вдруге.
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -62,7 +65,8 @@ jobs:
           git add subscriptions.json 2>/dev/null || true
           git add docs/roles.json 2>/dev/null || true
           git add docs/stats.json 2>/dev/null || true
-          git diff --cached --quiet || (git commit -m "Графік оновлено" && git push)
+          # Якщо тим часом у репозиторій щось завантажили, підтягуємо зміни й пробуємо ще раз (до 3 разів).
+          git diff --cached --quiet || { git commit -m "Графік оновлено" && for i in 1 2 3; do git push && break; git pull --rebase -X theirs || true; sleep 3; done; }
       - name: close issue
         if: github.event_name == 'issues' && always()
         run: gh issue close "${{ github.event.issue.number }}" -R "${{ github.repository }}" -c "${{ job.status == 'success' && 'Готово ✅' || 'Не вдалося ❌' }}"
