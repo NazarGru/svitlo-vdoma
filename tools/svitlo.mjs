@@ -11,6 +11,9 @@ const SCHEDULE_FILE = "docs/schedule.json";
 const ADDR_FILE = "docs/addresses.json";
 const SUBS_FILE = "subscriptions.json";
 const ROLES_FILE = "docs/roles.json";
+const STATS_FILE = "docs/stats.json";
+const STATS_EVERY = 25 * 60e3; // статистика оновлюється раз на ~25 хв, щоб не робити коміт щоп'ять хвилин
+let pushedOk = 0;
 const ROLES = ["user", "admin", "super"]; // сповіщення отримують лише admin і super
 const getsPush = s => s.role === "admin" || s.role === "super";
 // Короткий ідентифікатор пристрою: сторінка рахує такий самий зі своєї підписки.
@@ -114,7 +117,7 @@ async function pushTo(subs, payload) {
   if (!webpush) { webpush = (await import("web-push")).default; webpush.setVapidDetails(CONFIG.vapidSubject, CONFIG.vapidPublicKey, process.env.VAPID_PRIVATE_KEY); }
   const gone = [];
   for (const s of subs) {
-    try { await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify(payload), { TTL: 6 * 3600, urgency: "high" }); console.log("  →", s.endpoint.slice(0, 40)); }
+    try { await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify(payload), { TTL: 6 * 3600, urgency: "high" }); console.log("  →", s.endpoint.slice(0, 40)); pushedOk++; }
     catch (e) { if (e.statusCode === 404 || e.statusCode === 410) gone.push(s.endpoint); else console.log("Помилка пушу", e.statusCode, String(e.body ?? e.message).slice(0, 200)); }
   }
   return gone;
@@ -181,7 +184,10 @@ async function check() {
   }
   if (gone.length || upgraded) { if (gone.length) console.log("Прибираю підписки, що більше не діють:", gone.length); writeJSON(SUBS_FILE, subs.filter(s => !gone.includes(s.endpoint))); }
   publishRoles(loadSubs());
-  const next = { updated: changedAny || !prev?.updated ? new Date().toISOString() : prev.updated, city: addr.city, defaultGroup: defGroup, groups, sent };
+  // Лічильник надісланих сповіщень по днях (для статистики в адмінці), лише останні 31 день.
+  const pushes = Object.fromEntries(Object.entries(prev?.pushes ?? {}).filter(([k]) => k >= shiftDay(today, -31)));
+  if (pushedOk) pushes[today] = (pushes[today] ?? 0) + pushedOk;
+  const next = { updated: changedAny || !prev?.updated ? new Date().toISOString() : prev.updated, city: addr.city, defaultGroup: defGroup, groups, sent, pushes };
   if (prev && JSON.stringify({ ...prev, updated: 0 }) === JSON.stringify({ ...next, updated: 0 })) { console.log("Без змін"); return; }
   writeJSON(SCHEDULE_FILE, next);
   console.log("Графіки записано:", Object.keys(groups).join(", "));
@@ -230,5 +236,72 @@ async function setRoles() {
   for (const p of promoted) await pushTo([p], hello(p));
 }
 
+// ---------- статистика для адмінки ----------
+// Північ за Києвом у UTC для дня "YYYY-MM-DD".
+function kyivMidnight(day) {
+  const [y, m, d] = day.split("-").map(Number), guess = Date.UTC(y, m - 1, d);
+  const off = new Intl.DateTimeFormat("en-US", { timeZone: TZ, timeZoneName: "shortOffset" }).formatToParts(new Date(guess)).find(p => p.type === "timeZoneName")?.value ?? "GMT+2";
+  const mm = off.match(/GMT([+-]\d+)(?::(\d+))?/);
+  const mins = mm ? Number(mm[1]) * 60 + Math.sign(Number(mm[1])) * Number(mm[2] ?? 0) : 120;
+  return new Date(guess - mins * 60e3);
+}
+async function gc(path, params) {
+  const r = await fetch(`https://svitlo-vdoma.goatcounter.com/api/v0${path}?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${process.env.GOATCOUNTER_TOKEN}`, "Content-Type": "application/json" } });
+  if (!r.ok) throw new Error(`GoatCounter ${path}: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
+  return r.json();
+}
+async function stats(force) {
+  const prev = readJSON(STATS_FILE, null);
+  if (!force && prev?.updated && Date.now() - Date.parse(prev.updated) < STATS_EVERY) { console.log("Статистика свіжа"); return; }
+  const now = new Date(), today = ymd(now), iso = d => d.toISOString().replace(/\.\d+Z$/, "Z");
+  const out = { updated: now.toISOString(), today };
+
+  const subs = loadSubs();
+  out.devices = { total: subs.length, super: subs.filter(s => s.role === "super").length, admins: subs.filter(s => s.role === "admin").length, users: subs.filter(s => s.role === "user").length,
+    iphone: subs.filter(s => s.endpoint.includes("apple.com")).length, android: subs.filter(s => !s.endpoint.includes("apple.com")).length };
+
+  const pushes = readJSON(SCHEDULE_FILE, {}).pushes ?? {};
+  const days = n => Array.from({ length: n }, (_, i) => shiftDay(today, i - n + 1));
+  out.pushes = { today: pushes[today] ?? 0, week: days(7).reduce((a, d) => a + (pushes[d] ?? 0), 0), daily: days(14).map(d => [d, pushes[d] ?? 0]) };
+
+  // Навантаження сервера: запуски перевірки за сьогодні (GitHub Actions).
+  if (process.env.GH_TOKEN && process.env.REPO) {
+    try {
+      const r = await fetch(`https://api.github.com/repos/${process.env.REPO}/actions/workflows/svitlo.yml/runs?per_page=100&created=>=${iso(kyivMidnight(today))}`, { headers: { Authorization: `Bearer ${process.env.GH_TOKEN}`, Accept: "application/vnd.github+json" } });
+      const j = await r.json();
+      const runs = j.workflow_runs ?? [], done = runs.filter(x => x.status === "completed");
+      const secs = done.map(x => (Date.parse(x.updated_at) - Date.parse(x.run_started_at ?? x.created_at)) / 1000).filter(x => x > 0 && x < 3600);
+      out.server = { runsToday: j.total_count ?? runs.length, failedToday: done.filter(x => x.conclusion === "failure").length,
+        avgSeconds: secs.length ? Math.round(secs.reduce((a, b) => a + b, 0) / secs.length) : null, lastRun: runs[0]?.run_started_at ?? runs[0]?.created_at ?? null };
+    } catch (e) { console.log("GitHub API:", e.message); }
+  }
+
+  // Відвідування сторінки (GoatCounter): /app — зі значка, /web — у браузері.
+  if (process.env.GOATCOUNTER_TOKEN) {
+    try {
+      const end = iso(new Date(now.getTime() + 60e3));
+      const tot = async from => { const j = await gc("/stats/total", { start: iso(from), end }); return j.total ?? 0; };
+      out.visits = {
+        lastHour: await tot(new Date(now.getTime() - 3600e3)),
+        today: await tot(kyivMidnight(today)),
+        week: await tot(kyivMidnight(shiftDay(today, -6))),
+        month: await tot(kyivMidnight(shiftDay(today, -29))),
+      };
+      const hits = await gc("/stats/hits", { start: iso(kyivMidnight(shiftDay(today, -13))), end, daily: "true", limit: "20" });
+      const per = {}, byPath = {};
+      for (const h of hits.hits ?? []) {
+        byPath[h.path] = (byPath[h.path] ?? 0) + (h.count ?? 0);
+        for (const st of h.stats ?? []) per[st.day] = (per[st.day] ?? 0) + (st.daily ?? 0);
+      }
+      out.visits.daily = days(14).map(d => [d, per[d] ?? 0]);
+      out.visits.app = byPath["/app"] ?? 0; out.visits.web = byPath["/web"] ?? 0;
+      const sys = await gc("/stats/systems", { start: iso(kyivMidnight(shiftDay(today, -29))), end, limit: "6" });
+      out.visits.systems = (sys.stats ?? []).map(x => [x.name || "Інше", x.count ?? 0]);
+    } catch (e) { console.log(e.message); out.visitsError = String(e.message).slice(0, 120); }
+  }
+  writeJSON(STATS_FILE, out);
+  console.log("Статистику записано:", JSON.stringify({ ...out, visits: out.visits && { ...out.visits, daily: undefined } }));
+}
+
 const mode = process.argv[2];
-(mode === "subscribe" ? subscribe() : mode === "role" ? setRoles() : mode === "addresses" ? refreshAddresses(true) : check()).catch(e => { console.error(e.message); process.exit(1); });
+(mode === "subscribe" ? subscribe() : mode === "role" ? setRoles() : mode === "stats" ? stats(process.env.FORCE_STATS === "1") : mode === "addresses" ? refreshAddresses(true) : check()).catch(e => { console.error(e.message); process.exit(1); });
