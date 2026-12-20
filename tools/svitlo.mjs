@@ -14,8 +14,8 @@ const ROLES_FILE = "docs/roles.json";
 const STATS_FILE = "docs/stats.json";
 const STATS_EVERY = 25 * 60e3; // статистика оновлюється раз на ~25 хв, щоб не робити коміт щоп'ять хвилин
 let pushedOk = 0;
-const ROLES = ["user", "admin", "super"]; // сповіщення отримують лише admin і super
-const getsPush = s => s.role === "admin" || s.role === "super";
+const ROLES = ["user", "premium", "admin", "super"]; // premium — користувач з платними сповіщеннями
+const getsPush = s => s.role === "premium" || s.role === "admin" || s.role === "super";
 // Короткий ідентифікатор пристрою: сторінка рахує такий самий зі своєї підписки.
 const sid = endpoint => crypto.createHash("sha256").update(endpoint).digest("hex").slice(0, 12);
 const isOwner = () => !!process.env.ISSUE_AUTHOR && process.env.ISSUE_AUTHOR === process.env.OWNER;
@@ -258,7 +258,7 @@ async function stats(force) {
   const out = { updated: now.toISOString(), today };
 
   const subs = loadSubs();
-  out.devices = { total: subs.length, super: subs.filter(s => s.role === "super").length, admins: subs.filter(s => s.role === "admin").length, users: subs.filter(s => s.role === "user").length,
+  out.devices = { total: subs.length, super: subs.filter(s => s.role === "super").length, admins: subs.filter(s => s.role === "admin").length, users: subs.filter(s => s.role === "user").length, premium: subs.filter(s => s.role === "premium").length,
     iphone: subs.filter(s => s.endpoint.includes("apple.com")).length, android: subs.filter(s => !s.endpoint.includes("apple.com")).length };
 
   const pushes = readJSON(SCHEDULE_FILE, {}).pushes ?? {};
