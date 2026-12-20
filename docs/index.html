@@ -309,7 +309,8 @@ function accUI() {
         const url = await A.telegramLink(BOT), code = url.split("start=")[1];
         // На iPhone зі значка посилання t.me відкривається у вбудованому вікні й часто не вантажиться — тому спершу пряме посилання в застосунок Telegram.
         tg.outerHTML = `<a class="btn" href="tg://resolve?domain=${BOT}&start=${code}">Відкрити бота в Telegram</a>
-          <a class="btn q" href="${url}" target="_blank" rel="noopener">Якщо не відкрився — через браузер</a>
+          <a class="btn q" href="https://web.telegram.org/k/#?tgaddr=${encodeURIComponent(`tg://resolve?domain=${BOT}&start=${code}`)}" target="_blank" rel="noopener">Відкрити в Telegram Web</a>
+          <a class="btn q" href="${url.replace("https://t.me/", "https://telegram.me/")}" target="_blank" rel="noopener">Ще один спосіб (telegram.me)</a>
           <p>У боті натисніть <b>Start</b> (Запустити). Бот підтвердить підключення протягом кількох хвилин.</p>`;
       }
       catch (e) { $("accErr").hidden = false; $("accErr").textContent = A.say(e); }
@@ -424,7 +425,7 @@ async function notifUI() {
     const text = `Заявка на сповіщення «Світло вдома»\nID: ${A.id(u)}\nEmail: ${u.email}\nІм’я: ${pr.name || "—"}\nТелефон: ${pr.phone || "—"}\nАдреса: ${place ? shortStreet(place.street) + " " + place.house + ", черга " + place.group : "за замовчуванням"}`;
     ls.set("svitlo-sent", "1"); sent = true;
     const tgApp = `tg://resolve?domain=${TG}&text=${encodeURIComponent(text)}`, tgWeb = `https://t.me/${TG}?text=${encodeURIComponent(text)}`;
-    box.insertAdjacentHTML("beforeend", `<p>Якщо Telegram не відкрився сам:</p><a class="btn q" href="${tgWeb}" target="_blank" rel="noopener">Відкрити через браузер</a>`);
+    box.insertAdjacentHTML("beforeend", `<p>Якщо Telegram не відкрився сам:</p><a class="btn q" href="https://web.telegram.org/k/#?tgaddr=${encodeURIComponent(tgApp)}" target="_blank" rel="noopener">Відкрити в Telegram Web</a><a class="btn q" href="${tgWeb.replace("https://t.me/", "https://telegram.me/")}" target="_blank" rel="noopener">Ще один спосіб (telegram.me)</a>`);
     location.href = tgApp;
   };
 }
