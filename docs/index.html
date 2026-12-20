@@ -249,6 +249,7 @@ $("saveAddr").onclick = () => {
   try { localStorage.setItem("svitlo-addr", JSON.stringify(place)); } catch {}
   $("picker").hidden = true; $("addrBtn").setAttribute("aria-expanded", "false");
   if (!old || String(old.streetId) !== String(place.streetId) || old.house !== place.house) { sent = false; try { localStorage.removeItem("svitlo-sent"); } catch {} addrChanged = true; }
+  if (A.state.user) A.saveAddress(place).catch(() => {}); // адреса зберігається в акаунті: сервер і бот беруть чергу звідти
   render(); notifUI();
 };
 let addrChanged = false;
@@ -355,7 +356,17 @@ $("accBtn").onclick = async () => {
   }
 };
 // Firebase вантажимо одразу, лише якщо людина вже входила на цьому пристрої.
-A.onChange(() => { accReady = true; if (!$("acct").hidden) accUI(); else accUI(); notifUI().catch(() => {}); });
+A.onChange(st => {
+  accReady = true;
+  // Адреса акаунта: якщо вона є — беремо її на цьому пристрої, якщо ні — зберігаємо в акаунт поточну.
+  if (st.user) {
+    const pa = st.profile?.address;
+    if (pa?.streetId && pa.house) {
+      if (!place || String(place.streetId) !== String(pa.streetId) || place.house !== pa.house) { place = { ...pa }; try { localStorage.setItem("svitlo-addr", JSON.stringify(place)); } catch {} render(); }
+    } else { const p = currentPlace(); if (p) A.saveAddress(p).catch(() => {}); }
+  }
+  accUI(); notifUI().catch(() => {});
+});
 if (ls.get("svitlo-acc") === "1") A.init().catch(() => {});
 A.onChange(st => ls.set("svitlo-acc", st.user ? "1" : null));
 

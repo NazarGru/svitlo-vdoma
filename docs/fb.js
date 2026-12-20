@@ -89,6 +89,12 @@
       await F.updateDoc(F.doc(db, "users", state.user.uid), { name: name.trim().slice(0, 40), phone: phone.trim().slice(0, 20) });
       state.profile = { ...state.profile, name: name.trim(), phone: phone.trim() };
     },
+    async saveAddress(p) {
+      const { F, db } = await init();
+      const address = { streetId: Number(p.streetId), street: String(p.street ?? ""), house: String(p.house), group: String(p.group ?? "") };
+      await F.updateDoc(F.doc(db, "users", state.user.uid), { address });
+      state.profile = { ...state.profile, address };
+    },
     // Заявка на сповіщення: супер-адмін бачить її в адмінці, а сервер повідомляє його в Telegram.
     async apply(on) {
       const { F, db } = await init();
