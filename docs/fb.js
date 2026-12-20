@@ -45,7 +45,8 @@
             const ref = F.doc(db, "users", u.uid), snap = await F.getDoc(ref);
             if (snap.exists()) state.profile = snap.data();
             else {
-              const p = { email: u.email, name: pending?.name ?? "", phone: pending?.phone ?? "", role: "user", created: F.serverTimestamp() };
+              const p = { email: u.email ?? "", name: pending?.name ?? "", phone: pending?.phone ?? "", role: "user", created: F.serverTimestamp() };
+              if (pending?.joinCode) p.joinCode = pending.joinCode;
               await F.setDoc(ref, p); state.profile = { ...p, created: new Date() };
             }
             pending = null;
@@ -68,6 +69,22 @@
     id: u => (u?.uid ?? "").slice(0, 8).toUpperCase(),
     role: () => state.profile?.role ?? null,
     async signIn(email, pass) { const { A, auth } = await init(); await A.signInWithEmailAndPassword(auth, email.trim(), pass); },
+    // Вхід за запрошенням без реєстрації: анонімний акаунт із кодом запрошення; сервер сам дає йому доступ.
+    async joinByInvite(code) {
+      const { A, auth } = await init();
+      pending = { joinCode: code };
+      if (auth.currentUser) { const { F, db } = await init(); await F.updateDoc(F.doc(db, "users", auth.currentUser.uid), { joinCode: code }).catch(() => {}); pending = null; return; }
+      await A.signInAnonymously(auth);
+    },
+    // Запрошення (лише супер-адмін): одноразове посилання, яке дає сповіщення без реєстрації.
+    async createInvite(data) {
+      const { F, db } = await init();
+      const code = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, "0")).join("");
+      await F.setDoc(F.doc(db, "invites", code), { ...data, created: F.serverTimestamp(), usedBy: null });
+      return code;
+    },
+    async listInvites() { const { F, db } = await init(); return (await F.getDocs(F.collection(db, "invites"))).docs.map(d => ({ code: d.id, ...d.data() })); },
+    async deleteInvite(code) { const { F, db } = await init(); await F.deleteDoc(F.doc(db, "invites", code)); },
     async signUp(email, pass, name, phone) {
       const { A, auth } = await init();
       pending = { name: name.trim().slice(0, 40), phone: phone.trim().slice(0, 20) };

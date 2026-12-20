@@ -300,6 +300,7 @@ let sent = false; try { sent = localStorage.getItem("svitlo-sent") === "1"; } ca
 // Сповіщення тільки для адмінів. Блок бачать: адміни (за списком ролей) і ті, хто відкрив запрошення ?notify.
 const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
 if (new URLSearchParams(location.search).has("notify")) ls.set("svitlo-invite", "1");
+{ const j = new URLSearchParams(location.search).get("join"); if (j && /^[0-9a-f]{16}$/.test(j)) ls.set("svitlo-join", j); }
 const sha = async t => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
 async function myRole(sub) {
   if (!sub) return null;
@@ -443,6 +444,7 @@ async function notifUI() {
     if (ls.get("svitlo-devsaved") !== key) { try { await A.saveDevice(sub, place, devId); ls.set("svitlo-devsaved", key); } catch (e) { console.warn("device", e); } }
   }
   const head = $("notifTitle");
+  if (PUSH_ROLES.includes(role)) ls.set("svitlo-join", null);
   if (sub && PUSH_ROLES.includes(role)) {
     head.textContent = role === "premium" ? "Сповіщення · ⭐ Преміум" : "Сповіщення про зміни графіка";
     box.innerHTML = `<p>✅ Сповіщення увімкнені на цьому пристрої.</p>${termLine(role)}<button class="btn q" id="off">Вимкнути сповіщення</button><p class="id">${u ? "Ваш ID: " + esc(A.id(u)) : "ID пристрою: " + esc(me?.id ?? "")}</p>` + tgBlock();
@@ -452,6 +454,36 @@ async function notifUI() {
   }
   const paid = PUSH_ROLES.includes(role);
   // Крок 1: увійти. Крок 2: подати заявку й чекати схвалення. Крок 3 (після схвалення): увімкнути сповіщення і, за бажанням, Telegram.
+  // Запрошення від Назара: сповіщення без реєстрації, одним натисканням.
+  const joinCode = ls.get("svitlo-join");
+  if (joinCode && !paid) {
+    head.textContent = "Вас запрошено до сповіщень";
+    if (u && pr0.joinCode === joinCode && sub) {
+      box.innerHTML = `<p>✅ Готово! Сповіщення почнуть приходити протягом кількох хвилин — щойно запрошення підтвердиться.</p>`;
+      setTimeout(async () => { await A.refresh().catch(() => {}); notifUI().catch(() => {}); }, 60000);
+      return;
+    }
+    if (iOS && !standalone) {
+      box.innerHTML = `<p>Щоб отримувати сповіщення на iPhone, спершу додайте сторінку на початковий екран:</p><p>1. Натисніть «Поділитися» внизу Safari.<br>2. Виберіть «На початковий екран» → «Додати».<br>3. Відкрийте «Світло» з нового значка і натисніть «Увімкнути сповіщення».</p>`;
+      return;
+    }
+    if (!supported) { box.innerHTML = `<p>Цей браузер не підтримує сповіщення. На iPhone потрібна iOS 16.4 або новіша.</p>`; return; }
+    box.innerHTML = `<p>Попередження за 15 хвилин до вимкнення, «світло вимкнули / увімкнули» і графік на завтра. Реєстрація не потрібна.</p><button class="btn" id="join">Увімкнути сповіщення</button><p class="warn" id="joinErr" hidden></p>`;
+    $("join").onclick = async () => {
+      const err = t => { $("joinErr").hidden = false; $("joinErr").textContent = t; };
+      try {
+        const p = await Notification.requestPermission();
+        if (p !== "granted") return err("Браузер заблокував сповіщення. Дозвольте їх у налаштуваннях і спробуйте ще раз.");
+        const s = sub ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) });
+        await A.joinByInvite(joinCode);
+        for (let i = 0; i < 20 && !A.state.user; i++) await new Promise(r => setTimeout(r, 300));
+        await A.saveDevice(s, currentPlace(), await sha(s.endpoint));
+        await A.refresh().catch(() => {});
+        notifUI();
+      } catch (e) { err(A.say(e)); }
+    };
+    return;
+  }
   if (!u && !paid) {
     head.textContent = invited ? "Сповіщення" : `Сповіщення · ${PRICE}`;
     box.innerHTML = `<p>Попередження за 15 хвилин до вимкнення, «світло вимкнули / увімкнули» і графік на завтра, щойно його опублікують.${invited ? "" : ` Вартість — ${PRICE}.`}</p>

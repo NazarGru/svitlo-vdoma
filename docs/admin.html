@@ -73,6 +73,17 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--gray);font-weight:600}
   <p>Сповіщення отримують преміум-користувачі, адміни і супер-адміни. Звичайний користувач сповіщень не отримує і бачить пропозицію подати заявку.</p>
 
   <section class="card">
+    <h2>Додати пристрій (посилання)</h2>
+    <p>Одноразове посилання: людина відкриває його, натискає «Увімкнути сповіщення» — і все, без реєстрації. Доступ з’являється протягом кількох хвилин.</p>
+    <div class="row"><input id="invName" placeholder="Ім’я, напр. Бабуся"><input id="invNote" placeholder="Позначка (необов’язково)"></div>
+    <div class="row"><select id="invTerm" aria-label="Термін"><option value="1">1 місяць</option><option value="3">3 місяці</option><option value="12">1 рік</option><option value="0">Безстроково</option></select>
+      <select id="invRole" aria-label="Роль"><option value="premium">⭐ Преміум</option><option value="admin">Адмін</option></select></div>
+    <button class="btn" id="invMake">Створити посилання</button>
+    <div id="invOut"></div>
+    <div id="invList"></div>
+  </section>
+
+  <section class="card">
     <h2>Заявки</h2>
     <div id="apps"><p>Завантажую…</p></div>
   </section>
@@ -138,7 +149,7 @@ async function load() {
     return;
   }
   $("deny").hidden = true; $("app").hidden = false;
-  if (accSuper) loadAccounts(); else $("accounts").innerHTML = "<p>Щоб керувати акаунтами, увійдіть на сторінці «Світло вдома» (кнопка «Вхід»).</p>";
+  if (accSuper) { loadAccounts(); loadInvites(); } else $("accounts").innerHTML = "<p>Щоб керувати акаунтами, увійдіть на сторінці «Світло вдома» (кнопка «Вхід»).</p>";
   loadStats();
   const order = { super: 0, admin: 1, premium: 2, user: 3 };
   users.sort((a, b) => order[a.role] - order[b.role] || String(a.added).localeCompare(String(b.added)));
@@ -252,6 +263,41 @@ function drawAccounts() {
   };
 }
 $("accFind").oninput = drawAccounts;
+// ---------- запрошення-посилання ----------
+const SITE = new URL("./", location.href).href;
+const invLink = code => SITE + "?join=" + code;
+async function loadInvites() {
+  let list = [];
+  try { list = await A.listInvites(); } catch (e) { $("invList").innerHTML = `<p class="warn">${esc(A.say(e))}</p>`; return; }
+  list.sort((a, b) => (a.usedBy ? 1 : 0) - (b.usedBy ? 1 : 0));
+  const term = m => Number(m) ? `${m} міс` : "безстроково";
+  $("invList").innerHTML = list.length ? `<h3>Посилання</h3>` + list.map(i => `<div class="u" data-code="${esc(i.code)}">
+      <div><b>${esc(i.name || "Без імені")}</b>${i.note ? ` <span class="note">· ${esc(i.note)}</span>` : ""} <span class="meta">${i.role === "admin" ? "Адмін" : "⭐ Преміум"} · ${term(i.months)}</span></div>
+      <div class="meta">${i.usedBy ? "✅ Використано (акаунт ID " + esc(String(i.usedBy).slice(0, 8).toUpperCase()) + ")" : "⏳ Ще не використано"}</div>
+      <div class="row">${i.usedBy ? "" : `<button class="mini icopy">Скопіювати</button>`}<button class="mini idel">Видалити</button></div></div>`).join("") : "";
+  for (const el of document.querySelectorAll("#invList .u")) {
+    const code = el.dataset.code, c = el.querySelector(".icopy");
+    if (c) c.onclick = () => shareLink(invLink(code), c);
+    el.querySelector(".idel").onclick = async () => { await A.deleteInvite(code).catch(() => {}); loadInvites(); };
+  }
+}
+async function shareLink(url, btn) {
+  try { if (navigator.share) { await navigator.share({ title: "Світло вдома", text: "Сповіщення про відключення світла:", url }); return; } } catch {}
+  try { await navigator.clipboard.writeText(url); btn.textContent = "Скопійовано"; } catch { btn.textContent = "Не вдалося"; }
+}
+$("invMake").onclick = async () => {
+  const b = $("invMake"); b.disabled = true;
+  try {
+    const code = await A.createInvite({ name: $("invName").value.trim().slice(0, 40), note: $("invNote").value.trim().slice(0, 80), months: Number($("invTerm").value), role: $("invRole").value });
+    const url = invLink(code);
+    $("invOut").innerHTML = `<p>Посилання для <b>${esc($("invName").value.trim() || "людини")}</b>:</p><p><b style="word-break:break-all">${esc(url)}</b></p><button class="btn q" id="invShare">Надіслати / скопіювати</button>`;
+    $("invShare").onclick = () => shareLink(url, $("invShare"));
+    $("invName").value = ""; $("invNote").value = "";
+    loadInvites();
+  } catch (e) { $("invOut").innerHTML = `<p class="warn">${esc(A.say(e))}</p>`; }
+  b.disabled = false;
+};
+
 $("lgGo").onclick = async () => {
   $("lgGo").disabled = true; $("lgErr").hidden = true;
   try { await A.signIn($("lgEmail").value, $("lgPass").value); await new Promise(r => setTimeout(r, 800)); location.reload(); }
