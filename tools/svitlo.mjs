@@ -117,8 +117,17 @@ async function pushTo(subs, payload) {
   if (!webpush) { webpush = (await import("web-push")).default; webpush.setVapidDetails(CONFIG.vapidSubject, CONFIG.vapidPublicKey, process.env.VAPID_PRIVATE_KEY); }
   const gone = [];
   for (const s of subs) {
-    try { await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify(payload), { TTL: 6 * 3600, urgency: "high" }); console.log("  →", s.endpoint.slice(0, 40)); pushedOk++; }
-    catch (e) { if (e.statusCode === 404 || e.statusCode === 410) gone.push(s.endpoint); else console.log("Помилка пушу", e.statusCode, String(e.body ?? e.message).slice(0, 200)); }
+    // Тимчасові відмови Apple/Google (429, 5xx, мережа) — ще дві спроби з паузою.
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify(payload), { TTL: 6 * 3600, urgency: "high" }); console.log("  →", s.endpoint.slice(0, 40)); pushedOk++; break; }
+      catch (e) {
+        if (e.statusCode === 404 || e.statusCode === 410) { gone.push(s.endpoint); break; }
+        const temporary = !e.statusCode || e.statusCode === 429 || e.statusCode >= 500;
+        console.log("Помилка пушу", e.statusCode, `(спроба ${attempt})`, String(e.body ?? e.message).slice(0, 160));
+        if (!temporary || attempt === 3) break;
+        await new Promise(r => setTimeout(r, attempt * 1500));
+      }
+    }
   }
   return gone;
 }
@@ -189,8 +198,91 @@ async function accountSubs(defGroup) {
     .map(d => ({ endpoint: d.endpoint, keys: d.keys, group: d.group || defGroup, role: role[d.uid] ?? "user", fsKey: d._id }));
 }
 
+async function fsPatch(col, id, obj) {
+  const fields = Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, v == null ? { nullValue: null } : typeof v === "number" ? { integerValue: String(v) } : { stringValue: String(v) }]));
+  const mask = Object.keys(obj).map(k => "updateMask.fieldPaths=" + encodeURIComponent(k)).join("&");
+  const r = await fetch(`https://firestore.googleapis.com/v1/projects/${SA.project_id}/databases/(default)/documents/${col}/${id}?${mask}`, { method: "PATCH", headers: { Authorization: "Bearer " + await fsAuth(), "Content-Type": "application/json" }, body: JSON.stringify({ fields }) });
+  if (!r.ok) console.log("Firestore запис:", r.status, (await r.text()).slice(0, 160));
+}
+
+// ---------- Telegram-бот (другий канал сповіщень) ----------
+const TG = process.env.TELEGRAM_BOT_TOKEN;
+const esc = t => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+async function tgApi(method, body) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${TG}/${method}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (j.ok) return j;
+      if (r.status === 429 || r.status >= 500) { await new Promise(res => setTimeout(res, (j.parameters?.retry_after ?? attempt) * 1000)); continue; }
+      return j;
+    } catch { await new Promise(res => setTimeout(res, attempt * 1000)); }
+  }
+  return { ok: false };
+}
+let tgSentOk = 0;
+async function tgSend(chat, text) {
+  if (!TG) return;
+  const j = await tgApi("sendMessage", { chat_id: chat, text, parse_mode: "HTML", disable_web_page_preview: true });
+  if (j.ok) { tgSentOk++; return; }
+  console.log("Telegram:", j.error_code, j.description);
+  if (j.error_code === 403 && SA) { // людина заблокувала бота — відв'язуємо
+    const u = (await accountData()).users.find(x => String(x.tgChat) === String(chat));
+    if (u) await fsPatch("users", u._id, { tgChat: null });
+  }
+}
+const tgText = p => `<b>${esc(p.title)}</b>\n${esc(p.body ?? "")}`;
+// Хто отримує сповіщення в Telegram: акаунти з преміумом/адміном і підключеним ботом. Черга — з їхнього пристрою.
+async function tgRecipients(defGroup) {
+  const { users, devices } = await accountData();
+  return users.filter(u => u.tgChat && getsPush({ role: u.role ?? "user" })).map(u => {
+    const d = devices.filter(x => x.uid === u._id && x.group).sort((a, b) => String(b.updated).localeCompare(String(a.updated)))[0];
+    return { chat: u.tgChat, group: d?.group ?? defGroup, role: u.role };
+  });
+}
+async function tgSupers() { return (await accountData()).users.filter(u => u.tgChat && u.role === "super").map(u => u.tgChat); }
+// Повідомлення боту обробляються під час кожної перевірки (раз на кілька хвилин): /start КОД прив'язує акаунт, /stop відв'язує.
+async function tgPoll() {
+  if (!TG || !SA) return;
+  const j = await tgApi("getUpdates", { timeout: 0, allowed_updates: ["message"] });
+  const ups = j.result ?? [];
+  if (!ups.length) return;
+  const { users } = await accountData();
+  for (const u of ups) {
+    const m = u.message; if (!m?.chat?.id || !m.text) continue;
+    const chat = m.chat.id, text = m.text.trim();
+    const code = text.match(/^\/start\s+([A-Za-z0-9_-]{8,64})$/)?.[1];
+    if (code) {
+      const acc = users.find(x => x.tgToken === code);
+      if (!acc) { await tgSend(chat, "Код застарів. Відкрийте «Світло вдома» → 👤 → «Підключити Telegram» ще раз."); continue; }
+      await fsPatch("users", acc._id, { tgChat: String(chat), tgToken: null });
+      acc.tgChat = String(chat); acc.tgToken = null;
+      const paid = getsPush({ role: acc.role ?? "user" });
+      await tgSend(chat, `✅ Telegram підключено до акаунта ${esc(acc.email ?? "")}.\n` + (paid ? "Сюди приходитимуть ті самі сповіщення, що й на телефон." : "Сповіщення почнуть приходити, щойно буде підтверджено ⭐ Преміум."));
+    } else if (/^\/stop/.test(text)) {
+      const acc = users.find(x => String(x.tgChat) === String(chat));
+      if (acc) { await fsPatch("users", acc._id, { tgChat: null }); acc.tgChat = null; }
+      await tgSend(chat, "Telegram відключено. Підключити знову можна на сайті: 👤 → «Підключити Telegram».");
+    } else {
+      await tgSend(chat, "Це бот «Світло вдома». Щоб отримувати сповіщення тут, відкрийте сайт https://nazargru.github.io/svitlo-vdoma/ → 👤 → «Підключити Telegram».");
+    }
+  }
+  await tgApi("getUpdates", { offset: ups[ups.length - 1].update_id + 1, timeout: 0 }); // позначаємо як прочитані
+}
+
+// Стан перевірки: дві невдачі поспіль — тривога супер-адміну в Telegram, після відновлення — відбій.
+async function health(prevHealth, okNow, reason) {
+  const h = { fails: okNow ? 0 : (prevHealth?.fails ?? 0) + 1, alerted: !!prevHealth?.alerted };
+  if (!okNow && h.fails >= 2 && !h.alerted) { for (const c of await tgSupers()) await tgSend(c, `⚠️ <b>Перевірка графіка не працює</b>\n${esc(reason ?? "")}\nНевдач поспіль: ${h.fails}`); h.alerted = true; }
+  if (okNow && prevHealth?.alerted) { for (const c of await tgSupers()) await tgSend(c, "✅ Перевірка графіка знову працює."); h.alerted = false; }
+  return h;
+}
+
 async function check() {
-  const addr = await refreshAddresses(false);
+  try { await tgPoll(); } catch (e) { console.log("Telegram опитування:", e.message); }
+  let addr;
+  try { addr = await refreshAddresses(false); }
+  catch (e) { const prevS = readJSON(SCHEDULE_FILE, {}); prevS.health = await health(prevS.health, false, e.message); writeJSON(SCHEDULE_FILE, prevS); throw e; }
   const reps = representatives(addr);
   const subs = readJSON(SUBS_FILE, []);
   const defGroup = Object.keys(reps)[0];
@@ -201,6 +293,8 @@ async function check() {
   const known = new Set(subs.map(s => s.endpoint));
   const accSubs = (await accountSubs(defGroup)).filter(s => !known.has(s.endpoint) && (known.add(s.endpoint), true));
   const everyone = [...subs, ...accSubs];
+  const tgAll = await tgRecipients(defGroup);
+  const errors = [];
   // графіки потрібні для черг, на які хтось підписаний, і для черги за замовчуванням; решта — для сторінки
   const today = ymd(new Date()), tomorrow = shiftDay(today, 1);
   const prev = readJSON(SCHEDULE_FILE, null);
@@ -210,13 +304,15 @@ async function check() {
   let changedAny = false, gone = [];
   for (const [g, rep] of Object.entries(reps).sort()) {
     let days;
-    try { days = await fetchDays(addr.cityId, rep, g, today); } catch (e) { console.log("Черга", g, e.message); days = prevGroups[g]?.days ?? {}; }
+    try { days = await fetchDays(addr.cityId, rep, g, today); } catch (e) { console.log("Черга", g, e.message); errors.push(`черга ${g}: ${e.message}`); days = prevGroups[g]?.days ?? {}; }
     const pd = prevGroups[g]?.days ?? {};
     const same = JSON.stringify(Object.fromEntries(Object.entries(pd).filter(([k]) => k >= today))) === JSON.stringify(days);
     groups[g] = { days, updated: same && prevGroups[g]?.updated ? prevGroups[g].updated : new Date().toISOString() };
     if (!same) changedAny = true;
     const mine = everyone.filter(s => s.group === g && getsPush(s));
-    if (!prev || !mine.length) continue;
+    const tgMine = tgAll.filter(t => t.group === g);
+    if (!prev || (!mine.length && !tgMine.length)) continue;
+    const notify = async payload => { const r = await pushTo(mine, payload); for (const t of tgMine) await tgSend(t.chat, tgText(payload)); return r; };
     // Графік їде разом зі сповіщенням: сторінка показує його одразу, не чекаючи, поки оновиться GitHub Pages.
     const sched = { group: g, days, updated: groups[g].updated };
     const changed = [];
@@ -228,17 +324,19 @@ async function check() {
       if (changed.includes("today")) lines.push("Сьогодні: " + (offRanges(days[today]).join(", ") || "без вимкнень"));
       if (changed.some(c => c.startsWith("tomorrow"))) lines.push("Завтра: " + (offRanges(days[tomorrow]).join(", ") || "без вимкнень"));
       console.log("Черга", g, "графік змінився:", changed.join(", "));
-      gone.push(...await pushTo(mine, { title: changed.length === 1 && changed[0] === "tomorrow-new" ? "Опубліковано графік на завтра" : "Графік оновився", body: lines.join("\n") + `\nЧерга ${g}`, tag: "svitlo-change", sched }));
+      gone.push(...await notify({ title: changed.length === 1 && changed[0] === "tomorrow-new" ? "Опубліковано графік на завтра" : "Графік оновився", body: lines.join("\n") + `\nЧерга ${g}`, tag: "svitlo-change", sched }));
     }
-    for (const [key, msg] of transitions(g, today, days, sent)) { console.log("Черга", g, msg.title); gone.push(...await pushTo(mine, { ...msg, sched })); sent[key] = new Date().toISOString(); }
+    for (const [key, msg] of transitions(g, today, days, sent)) { console.log("Черга", g, msg.title); gone.push(...await notify({ ...msg, sched })); sent[key] = new Date().toISOString(); }
   }
   for (const s of accSubs) if (gone.includes(s.endpoint)) await fsDelete("devices", s.fsKey);
   if (gone.length || upgraded) { if (gone.length) console.log("Прибираю підписки, що більше не діють:", gone.length); writeJSON(SUBS_FILE, subs.filter(s => !gone.includes(s.endpoint))); }
   publishRoles(loadSubs());
   // Лічильник надісланих сповіщень по днях (для статистики в адмінці), лише останні 31 день.
-  const pushes = Object.fromEntries(Object.entries(prev?.pushes ?? {}).filter(([k]) => k >= shiftDay(today, -31)));
+  const pushes = Object.fromEntries(Object.entries(prev?.pushes ?? {}).filter(([k]) => k.replace(/^tg-/, "") >= shiftDay(today, -31)));
   if (pushedOk) pushes[today] = (pushes[today] ?? 0) + pushedOk;
-  const next = { updated: changedAny || !prev?.updated ? new Date().toISOString() : prev.updated, city: addr.city, defaultGroup: defGroup, groups, sent, pushes };
+  if (tgSentOk) pushes["tg-" + today] = (pushes["tg-" + today] ?? 0) + tgSentOk;
+  const hl = await health(prev?.health, !errors.length, errors.join("; "));
+  const next = { updated: changedAny || !prev?.updated ? new Date().toISOString() : prev.updated, city: addr.city, defaultGroup: defGroup, groups, sent, pushes, health: hl };
   if (prev && JSON.stringify({ ...prev, updated: 0 }) === JSON.stringify({ ...next, updated: 0 })) { console.log("Без змін"); return; }
   writeJSON(SCHEDULE_FILE, next);
   console.log("Графіки записано:", Object.keys(groups).join(", "));
@@ -321,7 +419,7 @@ async function stats(force) {
   }
   const pushes = readJSON(SCHEDULE_FILE, {}).pushes ?? {};
   const days = n => Array.from({ length: n }, (_, i) => shiftDay(today, i - n + 1));
-  out.pushes = { today: pushes[today] ?? 0, week: days(7).reduce((a, d) => a + (pushes[d] ?? 0), 0), daily: days(14).map(d => [d, pushes[d] ?? 0]) };
+  out.pushes = { tgToday: pushes["tg-" + today] ?? 0, tgWeek: days(7).reduce((a, d) => a + (pushes["tg-" + d] ?? 0), 0), today: pushes[today] ?? 0, week: days(7).reduce((a, d) => a + (pushes[d] ?? 0), 0), daily: days(14).map(d => [d, pushes[d] ?? 0]) };
 
   // Навантаження сервера: запуски перевірки за сьогодні (GitHub Actions).
   if (process.env.GH_TOKEN && process.env.REPO) {
