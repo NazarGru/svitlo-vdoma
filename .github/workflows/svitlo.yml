@@ -3,11 +3,17 @@ on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
+    inputs:
+      stats:
+        description: "1 = оновити статистику зараз"
+        required: false
+        default: "0"
   issues:
     types: [opened]
 permissions:
   contents: write
   issues: write
+  actions: read
 concurrency:
   group: svitlo
   cancel-in-progress: false
@@ -27,6 +33,15 @@ jobs:
         run: node tools/svitlo.mjs check
         env:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+      - name: stats
+        if: github.event_name != 'issues'
+        continue-on-error: true
+        run: node tools/svitlo.mjs stats
+        env:
+          GOATCOUNTER_TOKEN: ${{ secrets.GOATCOUNTER_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          FORCE_STATS: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.stats == '1' && '1' || '0' }}
       - name: subscribe
         if: github.event_name == 'issues'
         run: node tools/svitlo.mjs "${{ startsWith(github.event.issue.title, 'role') && 'role' || 'subscribe' }}"
@@ -43,6 +58,7 @@ jobs:
           git add docs/addresses.json 2>/dev/null || true
           git add subscriptions.json 2>/dev/null || true
           git add docs/roles.json 2>/dev/null || true
+          git add docs/stats.json 2>/dev/null || true
           git diff --cached --quiet || (git commit -m "Графік оновлено" && git push)
       - name: close issue
         if: github.event_name == 'issues' && always()
