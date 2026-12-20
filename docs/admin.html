@@ -91,18 +91,10 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--gray);font-weight:600}
     <p id="saveHint">Змініть роль, ім’я або позначте «видалити», і кнопка стане активною.</p>
   </section>
 
-  <section class="card">
-    <h2>Додати пристрій</h2>
-    <p>Вставте заявку з Telegram повністю (або лише код).</p>
-    <textarea id="code" placeholder='{"subscription":{...},"address":{...}}'></textarea>
-    <div class="row"><input id="newName" placeholder="Ім’я, напр. Мама"><select id="newRole"><option value="premium">Користувач ⭐ Преміум</option><option value="user">Користувач</option><option value="admin">Адмін</option><option value="super">Супер-адмін</option></select></div>
-    <p class="warn" id="codeErr" hidden>Це не схоже на код підписки.</p>
-    <a class="btn" id="add" target="_blank" rel="noopener" aria-disabled="true">Додати (через GitHub)</a>
-  </section>
 
   <section class="card">
     <h2>Запросити людину</h2>
-    <p>Звичайна сторінка пропонує сповіщення за 50 грн/міс. За цим посиланням блок той самий, але без ціни: для своїх. Заявки приходять у Telegram @gru_boy, звідти вставляйте їх сюди, в «Додати пристрій».</p>
+    <p>Звичайна сторінка пропонує сповіщення за 50 грн/міс. За цим посиланням блок той самий, але без ціни: для своїх. Людина реєструється, подає заявку, а ви схвалюєте її в розділі «Заявки».</p>
     <p><b id="invite"></b></p>
     <button class="btn q" id="copyInvite">Скопіювати посилання</button>
   </section>
@@ -249,22 +241,11 @@ function updateSave() {
   $("saveHint").textContent = changes.length ? `Змін: ${changes.length}. На GitHub натисніть «Create».` : "Змініть роль, ім’я або позначте «видалити», і кнопка стане активною.";
 }
 
-function updateAdd() {
-  const raw = $("code").value.trim(), b = $("add");
-  let j = null;
-  try { const m = raw.match(/\{[\s\S]*\}/); j = m ? JSON.parse(m[0]) : null; } catch {}
-  const s = j?.subscription ?? j;
-  const ok = !!(s?.endpoint && s?.keys?.p256dh && s?.keys?.auth);
-  $("codeErr").hidden = !raw || ok;
-  b.setAttribute("aria-disabled", String(!ok));
-  b.href = ok ? issue("subscribe", JSON.stringify({ subscription: s, address: j.address ?? null, role: $("newRole").value, name: $("newName").value.trim() })) : "#";
-}
-$("code").oninput = $("newName").oninput = $("newRole").onchange = updateAdd;
 
 const inv = new URL("./?notify", location.href).href;
 $("invite").textContent = inv;
 $("copyInvite").onclick = async () => { try { await navigator.clipboard.writeText(inv); $("copyInvite").textContent = "Скопійовано"; } catch { $("copyInvite").textContent = "Не вдалося скопіювати"; } };
-for (const id of ["save", "add"]) $(id).addEventListener("click", () => setTimeout(load, 60000));
+for (const id of ["save"]) $(id).addEventListener("click", () => setTimeout(load, 60000));
 $("deny").hidden = false;
 $("reload").onclick = async () => {
   const b = $("reload"); b.disabled = true; b.textContent = "…";
