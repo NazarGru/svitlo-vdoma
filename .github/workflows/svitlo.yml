@@ -34,6 +34,7 @@ jobs:
         env:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       - name: stats
         if: github.event_name != 'issues'
         continue-on-error: true
