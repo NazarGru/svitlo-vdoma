@@ -71,7 +71,7 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--gray);font-weight:600}
 
   <section class="card">
     <h2>Додати пристрій</h2>
-    <p>Вставте код, який вам переслали.</p>
+    <p>Вставте заявку з Telegram повністю (або лише код).</p>
     <textarea id="code" placeholder='{"subscription":{...},"address":{...}}'></textarea>
     <div class="row"><input id="newName" placeholder="Ім’я, напр. Мама"><select id="newRole"><option value="admin">Адмін</option><option value="user">Користувач</option><option value="super">Супер-адмін</option></select></div>
     <p class="warn" id="codeErr" hidden>Це не схоже на код підписки.</p>
@@ -80,7 +80,7 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--gray);font-weight:600}
 
   <section class="card">
     <h2>Запросити людину</h2>
-    <p>Звичайна сторінка не показує блок сповіщень. Дайте людині це посилання: вона ввімкне сповіщення і надішле вам код.</p>
+    <p>Звичайна сторінка пропонує сповіщення за 50 грн/міс. За цим посиланням блок той самий, але без ціни: для своїх. Заявки приходять у Telegram @gru_boy, звідти вставляйте їх сюди, в «Додати пристрій».</p>
     <p><b id="invite"></b></p>
     <button class="btn q" id="copyInvite">Скопіювати посилання</button>
   </section>
