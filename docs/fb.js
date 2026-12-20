@@ -129,6 +129,15 @@
     async allUsers() { const { F, db } = await init(); return (await F.getDocs(F.collection(db, "users"))).docs.map(d => ({ uid: d.id, ...d.data() })); },
     async allDevices() { const { F, db } = await init(); return (await F.getDocs(F.collection(db, "devices"))).docs.map(d => ({ key: d.id, ...d.data() })); },
     async decide(uid, approve) { const { F, db } = await init(); await F.updateDoc(F.doc(db, "users", uid), approve ? { role: "premium", applied: null } : { applied: null }); },
+    async setNote(uid, note) { const { F, db } = await init(); await F.updateDoc(F.doc(db, "users", uid), { note: String(note).trim().slice(0, 80) }); },
+    // Видаляє профіль і пристрої людини: сповіщення їй більше не йдуть. Сам вхід (email і пароль) лишається,
+    // і якщо людина увійде знову, вона з'явиться як новий звичайний користувач.
+    async deleteAccount(uid) {
+      const { F, db } = await init();
+      const devs = await F.getDocs(F.query(F.collection(db, "devices"), F.where("uid", "==", uid)));
+      for (const d of devs.docs) await F.deleteDoc(d.ref);
+      await F.deleteDoc(F.doc(db, "users", uid));
+    },
     async setRole(uid, role) { const { F, db } = await init(); await F.updateDoc(F.doc(db, "users", uid), { role }); },
   };
 })();

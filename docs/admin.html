@@ -36,6 +36,9 @@ label.rm{display:flex;align-items:center;gap:6px;color:var(--gray);font-size:14p
 .fl{display:block;color:var(--gray);font-size:14px;margin:10px 0 4px}
 .in{width:100%;min-height:44px;border-radius:10px;border:1px solid #ffffff33;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;padding:0 10px}
 #accFind{margin:4px 0 8px}
+.note{color:var(--sun);font-weight:600}
+.mini{flex:none;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid #ffffff33;background:transparent;color:var(--gray);font:inherit;font-size:15px}
+.mini.danger{border-color:#FF6B6B;color:#FF6B6B}
 .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px}
 .tile{background:#ffffff0d;border-radius:12px;padding:10px 12px}
 .tile b{display:block;font-size:28px;line-height:1.1}
@@ -76,7 +79,7 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--gray);font-weight:600}
     <h2>Акаунти</h2>
     <input class="in" id="accFind" placeholder="Пошук: ID, email, ім’я або телефон" aria-label="Пошук акаунта">
     <div id="accounts"><p>Завантажую…</p></div>
-    <p class="meta" id="accHint">Роль змінюється одразу, без GitHub. ⭐ Преміум отримує сповіщення на всі свої пристрої.</p>
+    <p class="meta" id="accHint">Роль і позначка зберігаються одразу. ⭐ Преміум отримує сповіщення на всі свої пристрої. «Видалити» прибирає профіль і пристрої людини; якщо вона увійде знову, то з'явиться як новий звичайний користувач.</p>
   </section>
 
   <section class="card">
@@ -200,14 +203,30 @@ function drawApps() {
 }
 function drawAccounts() {
   const q = $("accFind").value.trim().toLowerCase().replace(/[\s()-]/g, "");
-  const list = accounts.filter(a => !q || [a.uid.slice(0, 8), a.email, a.name, a.phone].some(v => String(v ?? "").toLowerCase().replace(/[\s()-]/g, "").includes(q)));
+  const list = accounts.filter(a => !q || [a.uid.slice(0, 8), a.email, a.name, a.phone, a.note].some(v => String(v ?? "").toLowerCase().replace(/[\s()-]/g, "").includes(q)));
   $("accounts").innerHTML = list.length ? list.map(a => {
     const devs = accDevices.filter(d => d.uid === a.uid);
     return `<div class="u" data-uid="${esc(a.uid)}">
-      <div><b>${esc(a.name || a.email)}</b> <span class="meta">ID ${esc(a.uid.slice(0, 8).toUpperCase())}</span></div>
+      <div><b>${esc(a.name || a.email)}</b>${a.note ? ` <span class="note">· ${esc(a.note)}</span>` : ""} <span class="meta">ID ${esc(a.uid.slice(0, 8).toUpperCase())}</span></div>
       <div class="meta">${esc(a.email)} · ${esc(a.phone || "без телефону")}${a.tgChat ? " · Telegram ✅" : ""} · пристроїв: ${devs.length}${devs.length ? " (" + esc(devs.map(d => d.kind).join(", ")) + ")" : ""}</div>
       <div class="row"><select class="arl" aria-label="Роль">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${k === (a.role ?? "user") ? " selected" : ""}>${v}</option>`).join("")}</select><span class="meta ast"></span></div>
+      <div class="row"><input class="anote" value="${esc(a.note ?? "")}" placeholder="Позначка, напр. «тато»" aria-label="Позначка"><button class="mini adel" aria-label="Видалити акаунт">Видалити</button></div>
     </div>`; }).join("") : "<p>Нікого не знайдено.</p>";
+  for (const el of document.querySelectorAll("#accounts .u")) {
+    const uid = el.dataset.uid, st = el.querySelector(".ast"), acc = accounts.find(x => x.uid === uid);
+    el.querySelector(".anote").onchange = async e => {
+      st.textContent = "Зберігаю…";
+      try { await A.setNote(uid, e.target.value); acc.note = e.target.value.trim(); st.textContent = "✅ Позначку збережено"; drawAccounts(); }
+      catch (err) { st.textContent = A.say(err); }
+    };
+    const del = el.querySelector(".adel");
+    del.onclick = async () => {
+      if (!del.dataset.sure) { del.dataset.sure = "1"; del.textContent = "Точно видалити?"; del.classList.add("danger"); setTimeout(() => { if (del.isConnected) { delete del.dataset.sure; del.textContent = "Видалити"; del.classList.remove("danger"); } }, 5000); return; }
+      st.textContent = "Видаляю…";
+      try { await A.deleteAccount(uid); accounts = accounts.filter(x => x.uid !== uid); accDevices = accDevices.filter(d => d.uid !== uid); drawAccounts(); drawApps(); }
+      catch (err) { st.textContent = A.say(err); }
+    };
+  }
   for (const el of document.querySelectorAll("#accounts .u")) el.querySelector(".arl").onchange = async e => {
     const st = el.querySelector(".ast"), uid = el.dataset.uid;
     st.textContent = "Зберігаю…";
