@@ -1,0 +1,59 @@
+{
+  "updated": "2026-12-20T10:45:59.257Z",
+  "users": [
+    {
+      "id": "792c28ddb269",
+      "name": "",
+      "role": "admin",
+      "address": "",
+      "group": "1.1",
+      "added": "",
+      "kind": "iPhone"
+    },
+    {
+      "id": "5290321d1ff7",
+      "name": "",
+      "role": "admin",
+      "address": "вул. Котляревського 5-А",
+      "group": "1.1",
+      "added": "",
+      "kind": "Android"
+    },
+    {
+      "id": "22819aa90ba3",
+      "name": "",
+      "role": "admin",
+      "address": "вул. Котляревського 5-А",
+      "group": "1.1",
+      "added": "",
+      "kind": "Android"
+    },
+    {
+      "id": "703cd7425768",
+      "name": "",
+      "role": "admin",
+      "address": "вул. Котляревського 5-А",
+      "group": "1.1",
+      "added": "",
+      "kind": "iPhone"
+    },
+    {
+      "id": "002acbea46e7",
+      "name": "",
+      "role": "admin",
+      "address": "вул. Котляревського 5-А",
+      "group": "1.1",
+      "added": "",
+      "kind": "iPhone"
+    },
+    {
+      "id": "eabe5ec872be",
+      "name": "",
+      "role": "admin",
+      "address": "вул. Котляревського 5-А",
+      "group": "1.1",
+      "added": "",
+      "kind": "iPhone"
+    }
+  ]
+}

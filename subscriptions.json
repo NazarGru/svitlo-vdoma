@@ -5,7 +5,8 @@
       "p256dh": "BMV9kBkxxm-eKfsYyUq5yqKmqfLgH-BIwb3PPoxmcWHVaRiKPuE7AvcerKqf2FXVUXyFNHTEUAyzvXcwKcAlfDA",
       "auth": "mI92ICYgGVw_mr68QWrOPg"
     },
-    "group": "1.1"
+    "group": "1.1",
+    "role": "admin"
   },
   {
     "endpoint": "https://fcm.googleapis.com/fcm/send/cUEHMV4xbG4:APA91bGeex83XzxmqyuhJAyKkOoOZabmOPUDfkaJoq7yIKVEqvwXhvi8ogxqk94MCE48zxbN4T1xvBd0KQu9PZ6juk2h8IXQC2hbBAiAQsi7nSFs1fycQcS3lloLvSIdsTNhMoyErmBk",
@@ -14,7 +15,8 @@
       "auth": "2ozlkPSHevFT1q6U-lH_Gw"
     },
     "group": "1.1",
-    "address": "вул. Котляревського 5-А"
+    "address": "вул. Котляревського 5-А",
+    "role": "admin"
   },
   {
     "endpoint": "https://fcm.googleapis.com/fcm/send/fPywZdTfQmU:APA91bHLujIw7tYDUSCBtA9vEgX3PuIVQ3L5n8vjRC3rNxopsg5szycFVTeg8G3XBFuzWi8BPXvBX9XjNMXwnNBHpsuxpRgh4ODFswAPGC2v90KF_KRtuQDBLY5XgHPhjljlyFSPSRRF",
@@ -23,7 +25,8 @@
       "auth": "t4eOnWchgpH3KjUTxf5r3Q"
     },
     "group": "1.1",
-    "address": "вул. Котляревського 5-А"
+    "address": "вул. Котляревського 5-А",
+    "role": "admin"
   },
   {
     "endpoint": "https://web.push.apple.com/QHc4Wu0fpV9cBpEVo3TKPU7RJ2Ku5fnpqV5CZGxA934apdWdfxePUoEdZ6LejB_ilGFJfqqx00GWDCXfKQGhprw0RatQE7syMj5EBflklIy8qD52mF_rwpuWox1AGC4hefRQeu0TrYMce4FTabJmWKNAlkzDdD1sS9w2ONRQ8ss",
@@ -32,7 +35,8 @@
       "auth": "Fzur2pQqecWTwrHCJYZI2Q"
     },
     "group": "1.1",
-    "address": "вул. Котляревського 5-А"
+    "address": "вул. Котляревського 5-А",
+    "role": "admin"
   },
   {
     "endpoint": "https://web.push.apple.com/QCZWyy8-aRxvrcuSaiOE6PmgLZNhyCCYTIFq4QnS5r-Qcx7l9tqIindMerArYdRFdpAb_tMwLxlgcB1KHwwjsN249GTqeFS1eAkxrghcu-6GVkbnfvKyKwDTRsj7mWAmhrllcOxM9iNbDReGII_Dfr8g7eCPYUfHmu7q3T2aW2c",
@@ -41,7 +45,8 @@
       "auth": "BCc9vnSYQgEvXqRnAxHjpw"
     },
     "group": "1.1",
-    "address": "вул. Котляревського 5-А"
+    "address": "вул. Котляревського 5-А",
+    "role": "admin"
   },
   {
     "endpoint": "https://web.push.apple.com/QDSRzlCqwswc-503v7VUEiRLZNyxflDro9oC1ITw5t6vQAbscwCpxd29qr5etKY68-txAMGIlleyGU36NdDlPStTUyAQ7DcD-sXn8RilY1awuVxWWvZ0LI--1z_h_nT5WLKqJg4OS8pWrQz6FzOaPI6C31T5hR8TTchyC7bIvDg",
@@ -50,6 +55,7 @@
       "auth": "DxRuYoJcmZ3xB8thzUGLAg"
     },
     "group": "1.1",
-    "address": "вул. Котляревського 5-А"
+    "address": "вул. Котляревського 5-А",
+    "role": "admin"
   }
 ]
