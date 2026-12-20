@@ -284,14 +284,14 @@ async function notifUI() {
   if (me?.role) ls.set("svitlo-role", me.role);
   $("adminBtn").hidden = role !== "super";
   const head = $("notifTitle");
-  if (sub && (role === "admin" || role === "super")) {
-    head.textContent = "Сповіщення про зміни графіка";
+  if (sub && (role === "premium" || role === "admin" || role === "super")) {
+    head.textContent = role === "premium" ? "Сповіщення · ⭐ Преміум" : "Сповіщення про зміни графіка";
     box.innerHTML = `<p>✅ Сповіщення увімкнені на цьому пристрої.</p><button class="btn q" id="off">Вимкнути сповіщення</button><p class="id">ID пристрою: ${esc(me?.id ?? "")}</p>`;
     $("off").onclick = async () => { await sub.unsubscribe().catch(() => {}); ls.set("svitlo-sent", null); notifUI(); };
     return;
   }
   // Немає сповіщень: пропонуємо подати заявку. Адмін, що вимкнув сповіщення, може ввімкнути їх знову.
-  const again = remembered === "admin" || remembered === "super";
+  const again = remembered === "premium" || remembered === "admin" || remembered === "super";
   head.textContent = again ? "Сповіщення вимкнені" : `Сповіщення · ${PRICE}`;
   const pitch = again ? "" : `<p>Попередження за 15 хвилин до вимкнення, «світло вимкнули / увімкнули» і графік на завтра, щойно його опублікують.${invited ? "" : ` Вартість — ${PRICE}.`}</p>`;
   if (iOS && !standalone) {

@@ -55,7 +55,7 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--gray);font-weight:600}
 </main>
 <main id="app" hidden>
   <div class="top"><h1>Адмінка</h1><a class="back" href="./">← Графік</a></div>
-  <p>Сповіщення отримують лише адміни і супер-адміни. Користувач підписаний, але сповіщень не отримує і блоку сповіщень не бачить.</p>
+  <p>Сповіщення отримують преміум-користувачі, адміни і супер-адміни. Звичайний користувач сповіщень не отримує і бачить пропозицію подати заявку.</p>
 
   <section class="card">
     <h2>Статистика</h2>
@@ -73,7 +73,7 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--gray);font-weight:600}
     <h2>Додати пристрій</h2>
     <p>Вставте заявку з Telegram повністю (або лише код).</p>
     <textarea id="code" placeholder='{"subscription":{...},"address":{...}}'></textarea>
-    <div class="row"><input id="newName" placeholder="Ім’я, напр. Мама"><select id="newRole"><option value="admin">Адмін</option><option value="user">Користувач</option><option value="super">Супер-адмін</option></select></div>
+    <div class="row"><input id="newName" placeholder="Ім’я, напр. Мама"><select id="newRole"><option value="premium">Користувач ⭐ Преміум</option><option value="user">Користувач</option><option value="admin">Адмін</option><option value="super">Супер-адмін</option></select></div>
     <p class="warn" id="codeErr" hidden>Це не схоже на код підписки.</p>
     <a class="btn" id="add" target="_blank" rel="noopener" aria-disabled="true">Додати (через GitHub)</a>
   </section>
@@ -92,7 +92,7 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--gray);font-weight:600}
 const REPO = "NazarGru/svitlo-vdoma";
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const ROLE = { super: "Супер-адмін", admin: "Адмін", user: "Користувач" };
+const ROLE = { super: "Супер-адмін", admin: "Адмін", premium: "Користувач ⭐ Преміум", user: "Користувач" };
 const issue = (title, body) => `https://github.com/${REPO}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
 const sha = async t => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
 const when = iso => iso ? new Intl.DateTimeFormat("uk-UA", { day: "numeric", month: "long", timeZone: "Europe/Kyiv" }).format(new Date(iso)) : "";
@@ -114,7 +114,7 @@ async function load() {
   }
   $("deny").hidden = true; $("app").hidden = false;
   loadStats();
-  const order = { super: 0, admin: 1, user: 2 };
+  const order = { super: 0, admin: 1, premium: 2, user: 3 };
   users.sort((a, b) => order[a.role] - order[b.role] || String(a.added).localeCompare(String(b.added)));
   $("users").innerHTML = users.length ? users.map(u => `
     <div class="u${u.id === myId ? " me" : ""}" data-id="${esc(u.id)}">
@@ -147,7 +147,7 @@ async function loadStats() {
     if (v.systems?.length) h += `<h3>Системи (30 днів)</h3>${v.systems.map(([n, c]) => kv(esc(n), c)).join("")}`;
   } else h += `<p>${st.visitsError ? "Лічильник відвідувань не відповідає: " + esc(st.visitsError) : "Лічильник відвідувань ще не підключений."}</p>`;
   h += `<h3>Сповіщення</h3><div class="tiles">${tile(pu?.today ?? 0, "надіслано сьогодні")}${tile(pu?.week ?? 0, "за 7 днів")}</div>`;
-  h += `<h3>Пристрої</h3>${kv("Усього", dv.total)}${kv("Супер-адміни / адміни", `${dv.super} / ${dv.admins}`)}${kv("Користувачі (без сповіщень)", dv.users)}${kv("iPhone / Android", `${dv.iphone} / ${dv.android}`)}`;
+  h += `<h3>Пристрої</h3>${kv("Усього", dv.total)}${kv("Супер-адміни / адміни", `${dv.super} / ${dv.admins}`)}${kv("Преміум", dv.premium ?? 0)}${kv("Користувачі без сповіщень", dv.users)}${kv("iPhone / Android", `${dv.iphone} / ${dv.android}`)}`;
   if (sv) h += `<h3>Сервер</h3>${kv("Перевірок сьогодні", sv.runsToday)}${kv("З помилкою", sv.failedToday)}${kv("Середня тривалість", sv.avgSeconds != null ? sv.avgSeconds + " с" : "—")}${kv("Остання перевірка", hm(sv.lastRun))}`;
   h += `<p class="meta">Статистика оновлена о ${hm(st.updated)}. Відвідувачі рахуються без cookie: одна людина протягом кількох годин — один відвідувач.</p>`;
   $("stats").innerHTML = h;
