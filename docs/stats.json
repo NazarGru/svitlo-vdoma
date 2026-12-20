@@ -1,20 +1,20 @@
 {
-  "updated": "2026-12-20T13:01:50.464Z",
+  "updated": "2026-12-20T13:35:39.209Z",
   "today": "2026-12-20",
   "devices": {
-    "total": 5,
-    "super": 1,
+    "total": 4,
+    "super": 0,
     "admins": 4,
     "users": 0,
     "premium": 0,
-    "iphone": 4,
+    "iphone": 3,
     "android": 1
   },
   "accounts": {
-    "total": 4,
-    "premium": 2,
+    "total": 2,
+    "premium": 1,
     "admins": 1,
-    "users": 1,
+    "users": 0,
     "devices": 2
   },
   "pushes": {
@@ -82,10 +82,10 @@
     ]
   },
   "server": {
-    "runsToday": 190,
+    "runsToday": 198,
     "failedToday": 0,
     "avgSeconds": 22,
-    "lastRun": "2026-12-20T13:01:16Z"
+    "lastRun": "2026-12-20T13:35:31Z"
   },
   "visits": {
     "lastHour": 0,
