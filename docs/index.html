@@ -3,8 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Світло вдома</title>
-<meta name="description" content="Графік погодинних відключень світла Тернопільобленерго для однієї адреси, на сьогодні й завтра, зі сповіщеннями про зміни.">
+<title>Графік відключень світла Шумськ — сьогодні і завтра | Світло вдома</title>
+<meta name="description" content="Актуальний графік погодинних відключень світла в Шумську на сьогодні й завтра за вашою адресою і чергою. Дані Тернопільобленерго, оновлення кожні 5 хвилин, сповіщення про вимкнення.">
+<link rel="canonical" href="https://nazargru.github.io/svitlo-vdoma/">
+<meta name="robots" content="index, follow">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="uk_UA">
+<meta property="og:site_name" content="Світло вдома">
+<meta property="og:title" content="Графік відключень світла Шумськ — сьогодні і завтра">
+<meta property="og:description" content="Коли буде світло в Шумську: графік погодинних відключень за вашою адресою, оновлення кожні 5 хвилин.">
+<meta property="og:url" content="https://nazargru.github.io/svitlo-vdoma/">
+<meta property="og:image" content="https://nazargru.github.io/svitlo-vdoma/icon-512.png">
+<meta name="geo.region" content="UA-61">
+<meta name="geo.placename" content="Шумськ">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "name": "Світло вдома — графік відключень світла Шумськ", "url": "https://nazargru.github.io/svitlo-vdoma/", "inLanguage": "uk"}, {"@type": "WebApplication", "name": "Світло вдома", "url": "https://nazargru.github.io/svitlo-vdoma/", "applicationCategory": "UtilitiesApplication", "operatingSystem": "iOS, Android, Windows, macOS", "inLanguage": "uk", "description": "Графік погодинних відключень світла в Шумську (Тернопільська область) на сьогодні й завтра за адресою, з даними Тернопільобленерго, та сповіщення про вимкнення.", "areaServed": {"@type": "City", "name": "Шумськ", "containedInPlace": {"@type": "AdministrativeArea", "name": "Тернопільська область"}}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "UAH"}}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Де подивитися графік відключень світла в Шумську?", "acceptedAnswer": {"@type": "Answer", "text": "На цій сторінці: виберіть свою вулицю і будинок, і ви побачите графік погодинних відключень на сьогодні й на завтра. Дані беруться з сайту Тернопільобленерго і перевіряються кожні 5 хвилин."}}, {"@type": "Question", "name": "Як дізнатися свою чергу відключень у Шумську?", "acceptedAnswer": {"@type": "Answer", "text": "Натисніть «📍 змінити» вгорі сторінки й виберіть вулицю та номер будинку — черга (наприклад, 1.1) покажеться автоматично."}}, {"@type": "Question", "name": "Коли з'являється графік на завтра?", "acceptedAnswer": {"@type": "Answer", "text": "Тернопільобленерго зазвичай публікує графік на наступний день увечері. Щойно він з'являється, сторінка показує його на вкладці «Завтра»."}}, {"@type": "Question", "name": "Чи можна отримувати сповіщення про вимкнення світла?", "acceptedAnswer": {"@type": "Answer", "text": "Так. Зареєструйтесь і подайте заявку: сповіщення приходять за 15 хвилин до вимкнення, коли світло вимкнули чи увімкнули, і коли опубліковано графік на завтра — на телефон і в Telegram."}}]}]}</script>
 <meta name="theme-color" content="#14142B">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -75,6 +87,12 @@ code{display:block;font-size:11px;word-break:break-all;color:var(--muted);margin
 .seg button[aria-pressed=true]{background:#ffffff1f;color:var(--ink)}
 .linkbtn{background:none;border:0;color:var(--gray);font:inherit;font-size:14px;text-decoration:underline;padding:8px 0;margin-top:4px}
 .prem{color:var(--sun);font-weight:700}
+.seo{margin-top:32px;color:var(--gray);font-size:15px}
+.seo h2{font-size:18px;color:var(--ink);margin:0 0 6px}
+.seo h3{font-size:15px;color:var(--ink);margin:16px 0 4px}
+.seo .streets{color:var(--muted);font-size:13px}
+.seo details{border-top:1px solid #ffffff1a;padding:8px 0}
+.seo summary{cursor:pointer;color:var(--ink);font-weight:600}
 .tgbox{border-top:1px solid #ffffff1a;margin-top:16px;padding-top:8px}
 .tr{display:flex;gap:8px;align-items:center}
 .adm{display:inline-flex;align-items:center;height:44px;padding:0 12px;border-radius:12px;border:1px solid #ffffff33;color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}
@@ -118,6 +136,19 @@ code{display:block;font-size:11px;word-break:break-all;color:var(--muted);margin
     <h2 id="notifTitle">Сповіщення про зміни графіка</h2>
     <div id="nbody"></div>
   </section>
+
+  <section class="seo">
+    <h2>Графік відключень світла в Шумську</h2>
+    <p>Тут можна швидко дізнатися, коли буде і коли не буде світла в Шумську (Тернопільська область): графік погодинних відключень Тернопільобленерго на сьогодні й на завтра для вашої вулиці, будинку і черги. Графік перевіряється кожні 5 хвилин, тож зміни видно одразу.</p>
+    <h3>Вулиці Шумська</h3>
+    <p class="streets">вул. Богдана Хмельницького, вул. Вишнева, пров. Вишневий 2, вул. Вілійська, вул. Волинська, пров. Волинський 2, вул. Дружби, вул. Дубенський шлях, вул. Енергетична, вул. Жовтнева, вул. Зелена, вул. Івана Франка, вул. Котляревського, пров. Котляревського II, вул. Круголецька, вул. Лесі Українки, вул. Миру, пров. Миру 1, пров. Миру 2, пров. Миру 3, пров. Миру 4, пров. Миру 5, пров. Миру 7, вул. Набережна, вул. Народицька, майд. Незалежності, вул. Озерна, пров. Озерний, вул. Підгірна, вул. Промислова, вул. Ринкова площа, пров. Ринковий, вул. Свободи, вул. Сонячна, вул. Стадіонна, вул. Суразька, вул. Українська, вул. Уласа Самчука, вул. Чирянка, вул. Ювілейна.</p>
+    <h3>Питання та відповіді</h3>
+    <details><summary>Де подивитися графік відключень світла в Шумську?</summary><p>На цій сторінці: виберіть свою вулицю і будинок, і ви побачите графік погодинних відключень на сьогодні й на завтра. Дані беруться з сайту Тернопільобленерго і перевіряються кожні 5 хвилин.</p></details>
+    <details><summary>Як дізнатися свою чергу відключень у Шумську?</summary><p>Натисніть «📍 змінити» вгорі сторінки й виберіть вулицю та номер будинку — черга (наприклад, 1.1) покажеться автоматично.</p></details>
+    <details><summary>Коли з'являється графік на завтра?</summary><p>Тернопільобленерго зазвичай публікує графік на наступний день увечері. Щойно він з'являється, сторінка показує його на вкладці «Завтра».</p></details>
+    <details><summary>Чи можна отримувати сповіщення про вимкнення світла?</summary><p>Так. Зареєструйтесь і подайте заявку: сповіщення приходять за 15 хвилин до вимкнення, коли світло вимкнули чи увімкнули, і коли опубліковано графік на завтра — на телефон і в Telegram.</p></details>
+  </section>
+  <noscript><p>Щоб побачити графік відключень світла в Шумську, увімкніть JavaScript у браузері.</p></noscript>
 
   <p class="foot">Дані з сайту <a href="https://poweron.toe.com.ua">poweron.toe.com.ua</a> (Тернопільобленерго), перевірка кожні 5 хвилин. Сторінка неофіційна.</p>
 </main>
