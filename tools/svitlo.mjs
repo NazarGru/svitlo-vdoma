@@ -275,6 +275,21 @@ async function tgPoll() {
   await tgApi("getUpdates", { offset: ups[ups.length - 1].update_id + 1, timeout: 0 }); // позначаємо як прочитані
 }
 
+// Нові заявки на сповіщення — повідомлення супер-адміну в Telegram (один раз на заявку).
+async function tgApplications() {
+  if (!SA) return;
+  const { users } = await accountData();
+  const fresh = users.filter(u => u.applied && u.appliedSeen !== u.applied && !getsPush({ role: u.role ?? "user" }));
+  if (!fresh.length) return;
+  const supers = await tgSupers();
+  for (const u of fresh) {
+    const text = `📝 <b>Нова заявка на сповіщення</b>\nID: ${esc(u._id.slice(0, 8).toUpperCase())}\nІм’я: ${esc(u.name || "—")}\nТелефон: ${esc(u.phone || "—")}\nEmail: ${esc(u.email || "—")}\nСхвалити: адмінка → «Заявки».`;
+    for (const c of supers) await tgSend(c, text);
+    await fsPatch("users", u._id, { appliedSeen: u.applied });
+    console.log("Заявка", u._id.slice(0, 8), supers.length ? "— повідомлено" : "— немає кому повідомити");
+  }
+}
+
 // Стан перевірки: дві невдачі поспіль — тривога супер-адміну в Telegram, після відновлення — відбій.
 async function health(prevHealth, okNow, reason) {
   const h = { fails: okNow ? 0 : (prevHealth?.fails ?? 0) + 1, alerted: !!prevHealth?.alerted };
@@ -285,6 +300,7 @@ async function health(prevHealth, okNow, reason) {
 
 async function check() {
   try { await tgPoll(); } catch (e) { console.log("Telegram опитування:", e.message); }
+  try { await tgApplications(); } catch (e) { console.log("Заявки:", e.message); }
   let addr;
   try { addr = await refreshAddresses(false); }
   catch (e) { const prevS = readJSON(SCHEDULE_FILE, {}); prevS.health = await health(prevS.health, false, e.message); writeJSON(SCHEDULE_FILE, prevS); throw e; }
