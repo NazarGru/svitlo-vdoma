@@ -33,6 +33,9 @@ label.rm{display:flex;align-items:center;gap:6px;color:var(--gray);font-size:14p
 .btn.q{background:transparent;color:var(--ink);border:1px solid #ffffff40}
 .btn[aria-disabled=true]{opacity:.4;pointer-events:none}
 .ok{color:#7BD88F}
+.fl{display:block;color:var(--gray);font-size:14px;margin:10px 0 4px}
+.in{width:100%;min-height:44px;border-radius:10px;border:1px solid #ffffff33;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;padding:0 10px}
+#accFind{margin:4px 0 8px}
 .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px}
 .tile{background:#ffffff0d;border-radius:12px;padding:10px 12px}
 .tile b{display:block;font-size:28px;line-height:1.1}
@@ -52,10 +55,24 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--gray);font-weight:600}
 <main id="deny" hidden>
   <div class="top"><h1>Адмінка</h1><a class="back" href="./">← Графік</a></div>
   <p id="denyText">Перевіряю доступ…</p>
+  <section class="card" id="login" hidden>
+    <h2>Вхід супер-адміна</h2>
+    <label class="fl" for="lgEmail">Email</label><input class="in" id="lgEmail" type="email" autocomplete="email">
+    <label class="fl" for="lgPass">Пароль</label><input class="in" id="lgPass" type="password" autocomplete="current-password">
+    <button class="btn" id="lgGo">Увійти</button>
+    <p class="warn" id="lgErr" hidden></p>
+  </section>
 </main>
 <main id="app" hidden>
   <div class="top"><h1>Адмінка</h1><a class="back" href="./">← Графік</a></div>
   <p>Сповіщення отримують преміум-користувачі, адміни і супер-адміни. Звичайний користувач сповіщень не отримує і бачить пропозицію подати заявку.</p>
+
+  <section class="card">
+    <h2>Акаунти</h2>
+    <input class="in" id="accFind" placeholder="Пошук: ID, email, ім’я або телефон" aria-label="Пошук акаунта">
+    <div id="accounts"><p>Завантажую…</p></div>
+    <p class="meta" id="accHint">Роль змінюється одразу, без GitHub. ⭐ Преміум отримує сповіщення на всі свої пристрої.</p>
+  </section>
 
   <section class="card">
     <h2>Статистика</h2>
@@ -87,8 +104,10 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--gray);font-weight:600}
 
   <p class="meta">Зміни застосовуються протягом хвилини після «Create» на GitHub. Роль може змінювати лише власник репозиторію.</p>
 </main>
+<script src="fb.js"></script>
 <script>
 {
+const A = window.SvAcct;
 const REPO = "NazarGru/svitlo-vdoma";
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -106,13 +125,18 @@ async function load() {
   } catch {}
   try { users = (await (await fetch("roles.json?t=" + Date.now(), { cache: "no-store" })).json()).users; }
   catch { $("deny").hidden = false; $("app").hidden = true; $("denyText").textContent = "Не вдалося завантажити список. Спробуйте пізніше."; return; }
-  // Адмінка відкривається лише на пристрої з роллю «Супер-адмін».
-  if (users.find(u => u.id === myId)?.role !== "super") {
+  // Адмінка відкривається супер-адміну: за роллю пристрою або за акаунтом.
+  const devSuper = users.find(u => u.id === myId)?.role === "super";
+  let accSuper = false;
+  try { await A.init(); await new Promise(r => A.onChange(() => r())); accSuper = A.role() === "super"; } catch {}
+  if (!devSuper && !accSuper) {
     $("app").hidden = true; $("deny").hidden = false;
-    $("denyText").textContent = "Адмінка доступна лише супер-адміну. Відкрийте її з «Світло вдома» на пристрої супер-адміна.";
+    $("denyText").textContent = A.state.user ? "Цей акаунт не має ролі «Супер-адмін»." : "Адмінка доступна лише супер-адміну. Увійдіть у свій акаунт.";
+    $("login").hidden = !!A.state.user;
     return;
   }
   $("deny").hidden = true; $("app").hidden = false;
+  if (accSuper) loadAccounts(); else $("accounts").innerHTML = "<p>Щоб керувати акаунтами, увійдіть на сторінці «Світло вдома» (кнопка «Вхід»).</p>";
   loadStats();
   const order = { super: 0, admin: 1, premium: 2, user: 3 };
   users.sort((a, b) => order[a.role] - order[b.role] || String(a.added).localeCompare(String(b.added)));
@@ -148,10 +172,44 @@ async function loadStats() {
   } else h += `<p>${st.visitsError ? "Лічильник відвідувань не відповідає: " + esc(st.visitsError) : "Лічильник відвідувань ще не підключений."}</p>`;
   h += `<h3>Сповіщення</h3><div class="tiles">${tile(pu?.today ?? 0, "надіслано сьогодні")}${tile(pu?.week ?? 0, "за 7 днів")}</div>`;
   h += `<h3>Пристрої</h3>${kv("Усього", dv.total)}${kv("Супер-адміни / адміни", `${dv.super} / ${dv.admins}`)}${kv("Преміум", dv.premium ?? 0)}${kv("Користувачі без сповіщень", dv.users)}${kv("iPhone / Android", `${dv.iphone} / ${dv.android}`)}`;
+  if (st.accounts) h += `<h3>Акаунти</h3>${kv("Усього", st.accounts.total)}${kv("⭐ Преміум", st.accounts.premium)}${kv("Адміни", st.accounts.admins)}${kv("Звичайні", st.accounts.users)}${kv("Пристроїв в акаунтах", st.accounts.devices)}`;
   if (sv) h += `<h3>Сервер</h3>${kv("Перевірок сьогодні", sv.runsToday)}${kv("З помилкою", sv.failedToday)}${kv("Середня тривалість", sv.avgSeconds != null ? sv.avgSeconds + " с" : "—")}${kv("Остання перевірка", hm(sv.lastRun))}`;
   h += `<p class="meta">Статистика оновлена о ${hm(st.updated)}. Відвідувачі рахуються без cookie: одна людина протягом кількох годин — один відвідувач.</p>`;
   $("stats").innerHTML = h;
 }
+
+let accounts = [], accDevices = [];
+async function loadAccounts() {
+  try { [accounts, accDevices] = await Promise.all([A.allUsers(), A.allDevices()]); }
+  catch (e) { $("accounts").innerHTML = `<p class="warn">${esc(A.say(e))}</p>`; return; }
+  const order = { super: 0, admin: 1, premium: 2, user: 3 };
+  accounts.sort((a, b) => (order[a.role] ?? 4) - (order[b.role] ?? 4) || String(a.email).localeCompare(String(b.email)));
+  drawAccounts();
+}
+function drawAccounts() {
+  const q = $("accFind").value.trim().toLowerCase().replace(/[\s()-]/g, "");
+  const list = accounts.filter(a => !q || [a.uid.slice(0, 8), a.email, a.name, a.phone].some(v => String(v ?? "").toLowerCase().replace(/[\s()-]/g, "").includes(q)));
+  $("accounts").innerHTML = list.length ? list.map(a => {
+    const devs = accDevices.filter(d => d.uid === a.uid);
+    return `<div class="u" data-uid="${esc(a.uid)}">
+      <div><b>${esc(a.name || a.email)}</b> <span class="meta">ID ${esc(a.uid.slice(0, 8).toUpperCase())}</span></div>
+      <div class="meta">${esc(a.email)} · ${esc(a.phone || "без телефону")} · пристроїв: ${devs.length}${devs.length ? " (" + esc(devs.map(d => d.kind).join(", ")) + ")" : ""}</div>
+      <div class="row"><select class="arl" aria-label="Роль">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${k === (a.role ?? "user") ? " selected" : ""}>${v}</option>`).join("")}</select><span class="meta ast"></span></div>
+    </div>`; }).join("") : "<p>Нікого не знайдено.</p>";
+  for (const el of document.querySelectorAll("#accounts .u")) el.querySelector(".arl").onchange = async e => {
+    const st = el.querySelector(".ast"), uid = el.dataset.uid;
+    st.textContent = "Зберігаю…";
+    try { await A.setRole(uid, e.target.value); accounts.find(x => x.uid === uid).role = e.target.value; st.textContent = "✅ Збережено"; }
+    catch (err) { st.textContent = A.say(err); }
+  };
+}
+$("accFind").oninput = drawAccounts;
+$("lgGo").onclick = async () => {
+  $("lgGo").disabled = true; $("lgErr").hidden = true;
+  try { await A.signIn($("lgEmail").value, $("lgPass").value); await new Promise(r => setTimeout(r, 800)); location.reload(); }
+  catch (e) { $("lgErr").hidden = false; $("lgErr").textContent = A.say(e); }
+  $("lgGo").disabled = false;
+};
 
 function updateSave() {
   const changes = [];

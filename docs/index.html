@@ -69,6 +69,12 @@ code{display:block;font-size:11px;word-break:break-all;color:var(--muted);margin
 @media (prefers-reduced-motion:reduce){.refresh.spin span{animation:none}}
 .foot a{color:var(--gray)}
 .card[hidden],.adm[hidden]{display:none}
+.acc{height:44px;padding:0 12px;border-radius:12px;border:1px solid #ffffff33;background:transparent;color:var(--ink);font:inherit;font-size:15px;font-weight:600;flex:none}
+.seg{display:flex;gap:4px;background:var(--bg);border-radius:10px;padding:3px;margin-bottom:4px}
+.seg button{flex:1;min-height:38px;border:0;border-radius:8px;background:transparent;color:var(--gray);font:inherit;font-weight:600}
+.seg button[aria-pressed=true]{background:#ffffff1f;color:var(--ink)}
+.linkbtn{background:none;border:0;color:var(--gray);font:inherit;font-size:14px;text-decoration:underline;padding:8px 0;margin-top:4px}
+.prem{color:var(--sun);font-weight:700}
 .tr{display:flex;gap:8px;align-items:center}
 .adm{display:inline-flex;align-items:center;height:44px;padding:0 12px;border-radius:12px;border:1px solid #ffffff33;color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}
 .id{color:var(--muted);font-size:13px}
@@ -78,7 +84,7 @@ code{display:block;font-size:11px;word-break:break-all;color:var(--muted);margin
 </head>
 <body>
 <main>
-  <div class="top"><h1>Світло вдома</h1><div class="tr"><a class="adm" id="adminBtn" href="admin.html" hidden>Адмінка</a><button class="refresh" id="refresh" aria-label="Оновити графік"><span>↻</span></button></div></div>
+  <div class="top"><h1>Світло вдома</h1><div class="tr"><a class="adm" id="adminBtn" href="admin.html" hidden>Адмінка</a><button class="acc" id="accBtn" aria-expanded="false">Вхід</button><button class="refresh" id="refresh" aria-label="Оновити графік"><span>↻</span></button></div></div>
   <div class="addr" id="addr">Завантажую графік…</div>
   <button class="addrbtn" id="addrBtn" aria-expanded="false">📍 <span id="addrLabel">Адреса</span> · змінити</button>
   <div class="picker" id="picker" hidden>
@@ -88,6 +94,7 @@ code{display:block;font-size:11px;word-break:break-all;color:var(--muted);margin
     <select id="selHouse"></select>
     <div class="row"><button class="btn" id="saveAddr">Зберегти</button><button class="btn q" id="cancelAddr">Скасувати</button></div>
   </div>
+  <div class="picker" id="acct" hidden></div>
 
   <section class="hero">
     <div class="state" id="state">—</div>
@@ -114,6 +121,7 @@ code{display:block;font-size:11px;word-break:break-all;color:var(--muted);margin
   <p class="foot">Дані з сайту <a href="https://poweron.toe.com.ua">poweron.toe.com.ua</a> (Тернопільобленерго), перевірка кожні 5 хвилин. Сторінка неофіційна.</p>
 </main>
 
+<script src="fb.js"></script>
 <script>
 {
 const VAPID = "BHu3Z0EUKNhdbI_JV1slwzYk9-Ep2y-Rinn8Id-WCDmDEcIH2jkmGRGrePzM9BkI0kPcF0vdhRIK8WjLljtwzxo";
@@ -271,6 +279,71 @@ async function myRole(sub) {
 }
 const TG = "gru_boy"; // куди надходять заявки
 const PRICE = "50 грн/міс";
+const PUSH_ROLES = ["premium", "admin", "super"];
+const ROLE_NAME = { super: "Супер-адмін", admin: "Адмін", premium: "⭐ Преміум", user: "Звичайний" };
+const A = window.SvAcct;
+let accReady = false;
+
+// ---------- акаунт: вхід, реєстрація, профіль ----------
+let accMode = "in";
+function accUI() {
+  const box = $("acct"), st = A.state, u = st.user, b = $("accBtn");
+  b.textContent = u ? "👤" : "Вхід";
+  b.setAttribute("aria-label", u ? "Мій акаунт" : "Вхід");
+  if (u) {
+    const pr = st.profile ?? {}, role = pr.role ?? "user";
+    box.innerHTML = `<p><b>${esc(u.email)}</b></p>
+      <p>Ваш ID: <b>${esc(A.id(u))}</b> · статус: <span class="${role === "user" ? "" : "prem"}">${esc(ROLE_NAME[role] ?? role)}</span></p>
+      ${u.emailVerified ? "" : `<p class="warn">Підтвердіть email: ми надіслали лист на цю адресу.</p><button class="linkbtn" id="accResend">Надіслати лист ще раз</button>`}
+      <label for="accName">Ім’я</label><input class="in" id="accName" autocomplete="name" value="${esc(pr.name ?? "")}">
+      <label for="accPhone">Телефон</label><input class="in" id="accPhone" type="tel" autocomplete="tel" inputmode="tel" value="${esc(pr.phone ?? "")}">
+      <div class="row"><button class="btn" id="accSave">Зберегти</button><button class="btn q" id="accOut">Вийти</button></div>
+      <p class="warn" id="accErr" hidden></p>`;
+    $("accSave").onclick = async () => { try { await A.saveProfile($("accName").value, $("accPhone").value); $("accSave").textContent = "Збережено"; } catch (e) { $("accErr").hidden = false; $("accErr").textContent = A.say(e); } };
+    $("accOut").onclick = async () => { await A.signOut(); box.hidden = true; $("accBtn").setAttribute("aria-expanded", "false"); };
+    const rs = $("accResend"); if (rs) rs.onclick = async () => { try { await A.resend(); rs.textContent = "Лист надіслано"; } catch (e) { rs.textContent = A.say(e); } };
+    return;
+  }
+  const up = accMode === "up";
+  box.innerHTML = `<div class="seg"><button id="segIn" aria-pressed="${!up}">Вхід</button><button id="segUp" aria-pressed="${up}">Реєстрація</button></div>
+    <label for="accEmail">Email</label><input class="in" id="accEmail" type="email" autocomplete="email" inputmode="email">
+    <label for="accPass">Пароль</label><input class="in" id="accPass" type="password" autocomplete="${up ? "new-password" : "current-password"}">
+    ${up ? `<label for="accName">Ім’я</label><input class="in" id="accName" autocomplete="name">
+    <label for="accPhone">Телефон</label><input class="in" id="accPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="+380">` : ""}
+    <button class="btn" id="accGo">${up ? "Зареєструватися" : "Увійти"}</button>
+    ${up ? "" : `<button class="linkbtn" id="accForgot">Забули пароль?</button>`}
+    <p class="warn" id="accErr" hidden></p>`;
+  $("segIn").onclick = () => { accMode = "in"; accUI(); };
+  $("segUp").onclick = () => { accMode = "up"; accUI(); };
+  const err = t => { $("accErr").hidden = !t; $("accErr").textContent = t || ""; };
+  $("accGo").onclick = async () => {
+    const em = $("accEmail").value, pw = $("accPass").value;
+    if (up && (!$("accName").value.trim() || $("accPhone").value.replace(/\D/g, "").length < 9)) return err("Вкажіть ім’я і телефон.");
+    $("accGo").disabled = true; err("");
+    try { up ? await A.signUp(em, pw, $("accName").value, $("accPhone").value) : await A.signIn(em, pw); }
+    catch (e) { err(A.say(e)); }
+    $("accGo").disabled = false;
+  };
+  const f = $("accForgot"); if (f) f.onclick = async () => {
+    const em = $("accEmail").value.trim();
+    if (!em) return err("Вкажіть email, і ми надішлемо посилання для нового пароля.");
+    try { await A.reset(em); err(""); f.textContent = "Посилання надіслано на " + em; } catch (e) { err(A.say(e)); }
+  };
+}
+$("accBtn").onclick = async () => {
+  const box = $("acct"), open = box.hidden;
+  box.hidden = !open; $("accBtn").setAttribute("aria-expanded", String(open));
+  if (open) {
+    if (!accReady) { box.innerHTML = "<p>Завантаження…</p>"; try { await A.init(); } catch (e) { box.innerHTML = `<p>${esc(A.say(e))}</p>`; return; } }
+    accUI();
+  }
+};
+// Firebase вантажимо одразу, лише якщо людина вже входила на цьому пристрої.
+A.onChange(() => { accReady = true; if (!$("acct").hidden) accUI(); else accUI(); notifUI().catch(() => {}); });
+if (ls.get("svitlo-acc") === "1") A.init().catch(() => {});
+A.onChange(st => ls.set("svitlo-acc", st.user ? "1" : null));
+
+// ---------- сповіщення ----------
 async function notifUI() {
   const box = $("nbody"), card = $("notif");
   card.hidden = false;
@@ -279,56 +352,67 @@ async function notifUI() {
   const reg = supported ? await navigator.serviceWorker.register("sw.js") : null;
   if (reg) await navigator.serviceWorker.ready;
   const sub = reg && Notification.permission === "granted" ? await reg.pushManager.getSubscription() : null;
-  const me = await myRole(sub);
-  const role = me?.role ?? (me === undefined && sub ? remembered : null);
+  const me = await myRole(sub);                     // роль пристрою (старі підписки без акаунта)
+  const devRole = me?.role ?? (me === undefined && sub ? remembered : null);
   if (me?.role) ls.set("svitlo-role", me.role);
+  const u = A.state.user, accRole = u ? A.state.profile?.role ?? "user" : null;
+  const rank = r => ({ super: 4, admin: 3, premium: 2, user: 1 }[r] ?? 0);
+  const role = rank(accRole) >= rank(devRole) ? accRole : devRole;
   $("adminBtn").hidden = role !== "super";
+  const place = currentPlace(), devId = sub ? await sha(sub.endpoint) : null;
+  // Пристрій прив'язується до акаунта, щойно є дозвіл на сповіщення: преміум почне діяти без зайвих кроків.
+  if (u && sub) {
+    const key = [u.uid, devId, place?.streetId, place?.house, place?.group].join("|");
+    if (ls.get("svitlo-devsaved") !== key) { try { await A.saveDevice(sub, place, devId); ls.set("svitlo-devsaved", key); } catch (e) { console.warn("device", e); } }
+  }
   const head = $("notifTitle");
-  if (sub && (role === "premium" || role === "admin" || role === "super")) {
+  if (sub && PUSH_ROLES.includes(role)) {
     head.textContent = role === "premium" ? "Сповіщення · ⭐ Преміум" : "Сповіщення про зміни графіка";
-    box.innerHTML = `<p>✅ Сповіщення увімкнені на цьому пристрої.</p><button class="btn q" id="off">Вимкнути сповіщення</button><p class="id">ID пристрою: ${esc(me?.id ?? "")}</p>`;
-    $("off").onclick = async () => { await sub.unsubscribe().catch(() => {}); ls.set("svitlo-sent", null); notifUI(); };
+    box.innerHTML = `<p>✅ Сповіщення увімкнені на цьому пристрої.</p><button class="btn q" id="off">Вимкнути сповіщення</button><p class="id">${u ? "Ваш ID: " + esc(A.id(u)) : "ID пристрою: " + esc(me?.id ?? "")}</p>`;
+    $("off").onclick = async () => { if (u) await A.removeDevice(devId); await sub.unsubscribe().catch(() => {}); ls.set("svitlo-devsaved", null); notifUI(); };
     return;
   }
-  // Немає сповіщень: пропонуємо подати заявку. Адмін, що вимкнув сповіщення, може ввімкнути їх знову.
-  const again = remembered === "premium" || remembered === "admin" || remembered === "super";
-  head.textContent = again ? "Сповіщення вимкнені" : `Сповіщення · ${PRICE}`;
-  const pitch = again ? "" : `<p>Попередження за 15 хвилин до вимкнення, «світло вимкнули / увімкнули» і графік на завтра, щойно його опублікують.${invited ? "" : ` Вартість — ${PRICE}.`}</p>`;
+  const paid = PUSH_ROLES.includes(role);           // преміум є, але на цьому пристрої сповіщення вимкнені
+  head.textContent = paid ? "Сповіщення вимкнені" : invited ? "Сповіщення" : `Сповіщення · ${PRICE}`;
+  const pitch = paid ? "" : `<p>Попередження за 15 хвилин до вимкнення, «світло вимкнули / увімкнули» і графік на завтра, щойно його опублікують.${invited ? "" : ` Вартість — ${PRICE}.`}</p>`;
+  if (!u && !paid) {
+    box.innerHTML = pitch + `<p>Щоб отримувати сповіщення, увійдіть або зареєструйтесь.</p><button class="btn" id="goAcc">Увійти або зареєструватися</button>`;
+    $("goAcc").onclick = () => { if ($("acct").hidden) $("accBtn").click(); $("acct").scrollIntoView({ behavior: "smooth", block: "center" }); };
+    return;
+  }
   if (iOS && !standalone) {
-    box.innerHTML = pitch + `<p>На iPhone сповіщення працюють тільки зі значка на початковому екрані:</p><p>1. Натисніть «Поділитися» внизу Safari.<br>2. Виберіть «На початковий екран» → «Додати».<br>3. Відкрийте «Світло» з нового значка й подайте заявку там.</p>`;
+    box.innerHTML = pitch + `<p>На iPhone сповіщення працюють тільки зі значка на початковому екрані:</p><p>1. Натисніть «Поділитися» внизу Safari.<br>2. Виберіть «На початковий екран» → «Додати».<br>3. Відкрийте «Світло» з нового значка й увійдіть там.</p>`;
     return;
   }
   if (!supported) { box.innerHTML = pitch + `<p>Цей браузер не підтримує сповіщення. На iPhone потрібна iOS 16.4 або новіша.</p>`; return; }
-  if (!sub) {
-    box.innerHTML = pitch + `<button class="btn" id="sub">${again ? "Увімкнути знову" : "Подати заявку"}</button><p class="id">Спершу телефон попросить дозволу на сповіщення.</p>`;
-    $("sub").onclick = async () => {
-      const p = await Notification.requestPermission();
-      if (p !== "granted") { box.insertAdjacentHTML("beforeend", `<p>Дозвіл не надано. Його можна ввімкнути в Параметрах → Сповіщення → Світло.</p>`); return; }
-      await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) });
-      ls.set("svitlo-sent", null); sent = false;
-      notifUI();
-    };
+  const askPermission = async () => {
+    const p = await Notification.requestPermission();
+    if (p !== "granted") { box.insertAdjacentHTML("beforeend", `<p>Дозвіл не надано. Його можна ввімкнути в Параметрах → Сповіщення → Світло.</p>`); return null; }
+    return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) });
+  };
+  if (paid) {
+    box.innerHTML = `<button class="btn" id="sub">Увімкнути сповіщення</button>`;
+    $("sub").onclick = async () => { if (await askPermission()) notifUI(); };
     return;
   }
-  const p = currentPlace();
-  const code = JSON.stringify({ subscription: sub.toJSON(), address: p ? { streetId: p.streetId, house: p.house } : null });
-  const saved = (() => { try { return JSON.parse(ls.get("svitlo-apply") || "{}"); } catch { return {}; } })();
-  box.innerHTML = pitch + (sent ? `<p>✅ Заявку надіслано. Щойно Назар її підтвердить, прийде сповіщення «Сповіщення увімкнено».</p>` : addrChanged ? `<p><span class="warn">Адресу змінено.</span> Надішліть заявку ще раз.</p>` : "")
-    + `<label class="fl" for="apName">Ім’я</label><input class="in" id="apName" autocomplete="name" value="${esc(saved.name ?? "")}">`
-    + `<label class="fl" for="apPhone">Телефон</label><input class="in" id="apPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="+380" value="${esc(saved.phone ?? "")}">`
-    + `<p>Адреса: ${esc(p ? shortStreet(p.street) + " " + p.house + " · черга " + p.group : "за замовчуванням")}</p>`
-    + `<p>Ваш ID: <b>${esc(me?.id ?? "")}</b></p>`
-    + `<button class="btn${sent ? " q" : ""}" id="apply">${sent ? "Надіслати ще раз" : "Надіслати заявку в Telegram"}</button><p class="warn" id="apErr" hidden>Вкажіть ім’я і телефон.</p>`;
-  $("apply").onclick = () => {
-    const name = $("apName").value.trim(), phone = $("apPhone").value.trim();
-    if (!name || phone.replace(/\D/g, "").length < 9) { $("apErr").hidden = false; return; }
-    ls.set("svitlo-apply", JSON.stringify({ name, phone }));
-    const text = `Заявка на сповіщення «Світло вдома»\nID: ${me?.id ?? ""}\nІм’я: ${name}\nТелефон: ${phone}\nАдреса: ${p ? shortStreet(p.street) + " " + p.house + ", черга " + p.group : "за замовчуванням"}\nКод: ${code}`;
+  // Звичайний акаунт: заявка в Telegram з ID, email і телефоном. Дозвіл на сповіщення беремо одразу,
+  // щоб після підтвердження преміуму сповіщення пішли без жодних дій.
+  const pr = A.state.profile ?? {};
+  box.innerHTML = pitch + (sent ? `<p>✅ Заявку надіслано. Щойно Назар її підтвердить, сповіщення почнуть приходити.</p>` : "")
+    + `<p>Ваш ID: <b>${esc(A.id(u))}</b> · ${esc(pr.phone || "телефон не вказано")}</p>`
+    + `<button class="btn${sent ? " q" : ""}" id="apply">${sent ? "Надіслати заявку ще раз" : "Подати заявку в Telegram"}</button>`
+    + (pr.phone ? "" : `<p class="id">Додайте телефон у профілі (кнопка 👤 угорі).</p>`);
+  $("apply").onclick = async () => {
+    const s = sub ?? await askPermission();
+    if (!s) return;
+    if (!sub) { try { await A.saveDevice(s, place, await sha(s.endpoint)); } catch {} }
+    const text = `Заявка на сповіщення «Світло вдома»\nID: ${A.id(u)}\nEmail: ${u.email}\nІм’я: ${pr.name || "—"}\nТелефон: ${pr.phone || "—"}\nАдреса: ${place ? shortStreet(place.street) + " " + place.house + ", черга " + place.group : "за замовчуванням"}`;
+    ls.set("svitlo-sent", "1"); sent = true;
     location.href = `https://t.me/${TG}?text=${encodeURIComponent(text)}`;
-    ls.set("svitlo-sent", "1"); sent = true; setTimeout(notifUI, 1500);
+    setTimeout(() => notifUI().catch(() => {}), 1500);
   };
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) notifUI().catch(() => {}); });
+document.addEventListener("visibilitychange", async () => { if (document.hidden) return; if (A.state.user) { await A.refresh().catch(() => {}); accUI(); } notifUI().catch(() => {}); });
 notifUI().catch(e => { $("nbody").innerHTML = `<p>Не вдалося налаштувати сповіщення: ${String(e.message || e).replace(/[<&]/g, "")}</p>`; });
 navigator.serviceWorker?.addEventListener("message", e => { if (e.data === "reload") load(); });
 }
