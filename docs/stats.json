@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-20T11:35:56.866Z",
+  "updated": "2026-12-20T12:01:37.260Z",
   "today": "2026-12-20",
   "devices": {
     "total": 6,
@@ -13,11 +13,13 @@
   "accounts": {
     "total": 1,
     "premium": 0,
-    "admins": 0,
-    "users": 1,
+    "admins": 1,
+    "users": 0,
     "devices": 1
   },
   "pushes": {
+    "tgToday": 1,
+    "tgWeek": 1,
     "today": 0,
     "week": 0,
     "daily": [
@@ -80,16 +82,89 @@
     ]
   },
   "server": {
-    "runsToday": 171,
+    "runsToday": 176,
     "failedToday": 0,
     "avgSeconds": 22,
-    "lastRun": "2026-12-20T11:35:30Z"
+    "lastRun": "2026-12-20T12:01:17Z"
   },
   "visits": {
-    "lastHour": 4,
+    "lastHour": 0,
     "today": 4,
     "week": 4,
-    "month": 4
-  },
-  "visitsError": "GoatCounter /stats/hits: HTTP 429 {\"error\": \"rate limited exceeded; try again in 189.449078ms\"}"
+    "month": 4,
+    "daily": [
+      [
+        "2026-12-07",
+        0
+      ],
+      [
+        "2026-12-08",
+        0
+      ],
+      [
+        "2026-12-09",
+        0
+      ],
+      [
+        "2026-12-10",
+        0
+      ],
+      [
+        "2026-12-11",
+        0
+      ],
+      [
+        "2026-12-12",
+        0
+      ],
+      [
+        "2026-12-13",
+        0
+      ],
+      [
+        "2026-12-14",
+        0
+      ],
+      [
+        "2026-12-15",
+        0
+      ],
+      [
+        "2026-12-16",
+        0
+      ],
+      [
+        "2026-12-17",
+        0
+      ],
+      [
+        "2026-12-18",
+        0
+      ],
+      [
+        "2026-12-19",
+        0
+      ],
+      [
+        "2026-12-20",
+        4
+      ]
+    ],
+    "app": 1,
+    "web": 3,
+    "systems": [
+      [
+        "iOS",
+        2
+      ],
+      [
+        "Android",
+        1
+      ],
+      [
+        "Windows",
+        1
+      ]
+    ]
+  }
 }

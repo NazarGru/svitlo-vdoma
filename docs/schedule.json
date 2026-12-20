@@ -11,7 +11,9 @@
     }
   },
   "sent": {},
-  "pushes": {},
+  "pushes": {
+    "tg-2026-12-20": 1
+  },
   "health": {
     "fails": 0,
     "alerted": false
