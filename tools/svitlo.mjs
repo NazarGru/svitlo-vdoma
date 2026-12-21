@@ -100,6 +100,7 @@ async function fetchDays(cityId, rep, group, today) {
   for (const k of [today, shiftDay(today, 1)]) {
     const times = best[k]?.dataJson?.[group]?.times;
     if (!times) continue;
+    days["@" + k] = String(best[k].dateCreate ?? "") + "#" + String(best[k].id ?? "").padStart(9, "0"); // версія запису обленерго
     const s = Array(48).fill("0");
     for (const [t, v] of Object.entries(times)) { const [h, m] = t.split(":").map(Number), i = h * 2 + (m >= 30 ? 1 : 0); if (i >= 0 && i < 48) s[i] = String(v) === "1" ? "1" : String(v) === "10" ? "2" : "0"; }
     days[k] = s.join("");
@@ -379,10 +380,23 @@ async function check() {
   let changedAny = false, gone = [];
   for (const [g, rep] of Object.entries(reps).sort()) {
     let days;
-    try { days = await fetchDays(addr.cityId, rep, g, today); } catch (e) { console.log("Черга", g, e.message); errors.push(`черга ${g}: ${e.message}`); days = prevGroups[g]?.days ?? {}; }
-    const pd = prevGroups[g]?.days ?? {};
+    let ver = {};
+    try {
+      days = await fetchDays(addr.cityId, rep, g, today);
+      for (const k of Object.keys(days)) if (k[0] === "@") { ver[k.slice(1)] = days[k]; delete days[k]; }
+    } catch (e) { console.log("Черга", g, e.message); errors.push(`черга ${g}: ${e.message}`); days = prevGroups[g]?.days ?? {}; ver = prevGroups[g]?.ver ?? {}; }
+    const pd = prevGroups[g]?.days ?? {}, pv = prevGroups[g]?.ver ?? {};
+    // Сервер обленерго іноді кілька хвилин віддає то нову, то стару версію графіка.
+    // Старішу за вже бачену версію ігноруємо, щоб не слати «Графік оновився» туди-сюди.
+    for (const k of [today, tomorrow]) {
+      if (pd[k] && pv[k] && (!ver[k] || ver[k] < pv[k])) {
+        if (days[k] !== pd[k]) console.log("Черга", g, k, "сервер віддав старішу версію", ver[k] ?? "(немає)", "<", pv[k], "— ігнорую");
+        days[k] = pd[k]; ver[k] = pv[k];
+      }
+    }
+    days = Object.fromEntries(Object.entries(days).sort());
     const same = JSON.stringify(Object.fromEntries(Object.entries(pd).filter(([k]) => k >= today))) === JSON.stringify(days);
-    groups[g] = { days, updated: same && prevGroups[g]?.updated ? prevGroups[g].updated : new Date().toISOString() };
+    groups[g] = { ver: Object.fromEntries(Object.entries(ver).filter(([k]) => k >= today)), days, updated: same && prevGroups[g]?.updated ? prevGroups[g].updated : new Date().toISOString() };
     if (!same) changedAny = true;
     const mine = everyone.filter(s => s.group === g && getsPush(s));
     const tgMine = tgAll.filter(t => t.group === g);
