@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-21T09:01:36.855Z",
+  "updated": "2026-12-21T09:26:37.494Z",
   "today": "2026-12-21",
   "devices": {
     "total": 4,
@@ -82,16 +82,16 @@
     ]
   },
   "server": {
-    "runsToday": 663,
+    "runsToday": 688,
     "failedToday": 0,
     "avgSeconds": 24,
-    "lastRun": "2026-12-21T09:01:19Z"
+    "lastRun": "2026-12-21T09:26:19Z"
   },
   "visits": {
-    "lastHour": 0,
-    "today": 4,
-    "week": 21,
-    "month": 21,
+    "lastHour": 1,
+    "today": 5,
+    "week": 22,
+    "month": 22,
     "daily": [
       [
         "2026-12-08",
@@ -147,15 +147,15 @@
       ],
       [
         "2026-12-21",
-        4
+        5
       ]
     ],
-    "app": 13,
+    "app": 14,
     "web": 8,
     "systems": [
       [
         "iOS",
-        16
+        17
       ],
       [
         "Android",
