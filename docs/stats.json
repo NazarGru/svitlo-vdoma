@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-22T14:01:58.195Z",
+  "updated": "2026-12-22T14:27:37.759Z",
   "today": "2026-12-22",
   "devices": {
     "total": 4,
@@ -18,10 +18,10 @@
     "devices": 3
   },
   "pushes": {
-    "tgToday": 4,
-    "tgWeek": 47,
-    "today": 14,
-    "week": 146,
+    "tgToday": 6,
+    "tgWeek": 49,
+    "today": 21,
+    "week": 153,
     "daily": [
       [
         "2026-12-09",
@@ -77,21 +77,21 @@
       ],
       [
         "2026-12-22",
-        14
+        21
       ]
     ]
   },
   "server": {
-    "runsToday": 964,
+    "runsToday": 990,
     "failedToday": 0,
-    "avgSeconds": 24,
-    "lastRun": "2026-12-22T14:01:29Z"
+    "avgSeconds": 25,
+    "lastRun": "2026-12-22T14:27:17Z"
   },
   "visits": {
-    "lastHour": 0,
-    "today": 11,
-    "week": 43,
-    "month": 43,
+    "lastHour": 1,
+    "today": 12,
+    "week": 44,
+    "month": 44,
     "daily": [
       [
         "2026-12-09",
@@ -147,15 +147,15 @@
       ],
       [
         "2026-12-22",
-        11
+        12
       ]
     ],
-    "app": 26,
+    "app": 27,
     "web": 17,
     "systems": [
       [
         "iOS",
-        30
+        31
       ],
       [
         "Android",
