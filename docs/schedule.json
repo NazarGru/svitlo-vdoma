@@ -19,7 +19,7 @@
     "tg-2026-12-22": 10
   },
   "health": {
-    "fails": 1,
+    "fails": 0,
     "alerted": false
   }
 }
