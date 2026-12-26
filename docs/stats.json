@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-26T08:44:46.371Z",
+  "updated": "2026-12-26T09:09:49.779Z",
   "today": "2026-12-26",
   "renew": [
     {
@@ -21,14 +21,14 @@
   },
   "accounts": {
     "total": 4,
-    "premium": 2,
+    "premium": 3,
     "admins": 1,
-    "users": 1,
+    "users": 0,
     "devices": 3
   },
   "pushes": {
-    "tgToday": 0,
-    "tgWeek": 55,
+    "tgToday": 1,
+    "tgWeek": 56,
     "today": 0,
     "week": 174,
     "daily": [
@@ -91,13 +91,13 @@
     ]
   },
   "server": {
-    "runsToday": 647,
+    "runsToday": 672,
     "failedToday": 0,
-    "avgSeconds": 23,
-    "lastRun": "2026-12-26T08:44:21Z"
+    "avgSeconds": 24,
+    "lastRun": "2026-12-26T09:09:17Z"
   },
   "visits": {
-    "lastHour": 5,
+    "lastHour": 0,
     "today": 5,
     "week": 74,
     "month": 74,
