@@ -394,7 +394,50 @@ async function health(prevHealth, okNow, reason) {
   return h;
 }
 
+// ---------- що треба поновлювати ----------
+// Нагадування супер-адміну в Telegram за 30, 7, 3, 1 день і в день закінчення. Адмінка показує це вікном.
+// Додати нову річ: дописати сюди рядок (until — останній день дії, РРРР-ММ-ДД).
+const RENEW = [
+  { id: "cronjob", name: "Токен GitHub для cron-job.org (перевірка щохвилини)", until: "2027-12-18",
+    how: "На GitHub: Settings → Developer settings → Personal access tokens → створити новий токен з доступом Actions (write) до svitlo-vdoma. У cron-job.org: завдання «Світло вдома» → Редагувати → Додатково → заголовок Authorization: Bearer НОВИЙ_ТОКЕН. Без цього перевірки підуть лише через резерв GitHub (раз на 5–15 хв)." },
+];
+const renewList = () => RENEW.map(r => ({ ...r, daysLeft: Math.round((Date.parse(r.until) - Date.parse(todayKyiv())) / 864e5) }));
+async function renewals() {
+  if (!SA || !TG || new Date().getUTCMinutes() >= 5) return; // раз на годину вистачає
+  const meta = (await fsGet("meta", "server")) ?? {};
+  const patch = {};
+  for (const r of renewList()) {
+    const th = [30, 7, 3, 1, 0].filter(t => r.daysLeft <= t).pop();
+    if (th == null) continue;
+    const key = `renew_${r.id}_${r.until}_${th}`.replace(/-/g, "");
+    if (meta[key]) continue;
+    const when = r.daysLeft < 0 ? `закінчився ${-r.daysLeft} дн. тому` : r.daysLeft === 0 ? "закінчується сьогодні" : `закінчується через ${r.daysLeft} дн. (${r.until.split("-").reverse().join(".")})`;
+    for (const c of await tgSupers()) await tgSend(c, `⏰ <b>Пора поновити:</b> ${esc(r.name)}\n${when}.\n\n${esc(r.how)}`);
+    patch[key] = new Date().toISOString();
+  }
+  if (Object.keys(patch).length) await fsPatch("meta", "server", patch);
+}
+// Резерв: якщо cron-job.org перестав запускати перевірки (наприклад, закінчився токен), їх запускає розклад GitHub.
+// На такому запуску дивимось, коли був останній запуск від cron-job.org, і попереджаємо один раз.
+async function cronWatch() {
+  if (process.env.GITHUB_EVENT_NAME !== "schedule" || !process.env.GH_TOKEN || !process.env.REPO || !SA || !TG) return;
+  const r = await fetch(`https://api.github.com/repos/${process.env.REPO}/actions/workflows/svitlo.yml/runs?event=workflow_dispatch&per_page=1`, { headers: { Authorization: `Bearer ${process.env.GH_TOKEN}`, Accept: "application/vnd.github+json" } });
+  if (!r.ok) return console.log("cronWatch: GitHub", r.status);
+  const last = (await r.json()).workflow_runs?.[0]?.created_at;
+  const quietMin = last ? (Date.now() - Date.parse(last)) / 6e4 : 1e9;
+  const meta = (await fsGet("meta", "server")) ?? {};
+  if (quietMin > 20 && !meta.cronAlert) {
+    for (const c of await tgSupers()) await tgSend(c, `⚠️ <b>cron-job.org не запускає перевірки</b> вже ${Math.round(Math.min(quietMin, 99999))} хв.\nЗараз перевірки йдуть через резерв GitHub, раз на 5–15 хв. Найімовірніше, закінчився токен або вимкнулось завдання в cron-job.org.\n\n${esc(RENEW[0].how)}`);
+    await fsPatch("meta", "server", { cronAlert: new Date().toISOString() });
+  } else if (quietMin <= 20 && meta.cronAlert) {
+    for (const c of await tgSupers()) await tgSend(c, "✅ cron-job.org знову запускає перевірки щохвилини.");
+    await fsPatch("meta", "server", { cronAlert: null });
+  }
+}
+
 async function check() {
+  try { await renewals(); } catch (e) { console.log("Нагадування:", e.message); }
+  try { await cronWatch(); } catch (e) { console.log("cronWatch:", e.message); }
   try { await tgPoll(); } catch (e) { console.log("Telegram опитування:", e.message); }
   try { await processInvites(); } catch (e) { console.log("Запрошення:", e.message); }
   try { await tgApplications(); } catch (e) { console.log("Заявки:", e.message); }
@@ -546,7 +589,7 @@ async function stats(force) {
   const prev = readJSON(STATS_FILE, null);
   if (!force && prev?.updated && Date.now() - Date.parse(prev.updated) < STATS_EVERY) { console.log("Статистика свіжа"); return; }
   const now = new Date(), today = ymd(now), iso = d => d.toISOString().replace(/\.\d+Z$/, "Z");
-  const out = { updated: now.toISOString(), today };
+  const out = { updated: now.toISOString(), today, renew: renewList() };
 
   const subs = loadSubs();
   out.devices = { total: subs.length, super: subs.filter(s => s.role === "super").length, admins: subs.filter(s => s.role === "admin").length, users: subs.filter(s => s.role === "user").length, premium: subs.filter(s => s.role === "premium").length,
