@@ -1,13 +1,13 @@
 {
-  "updated": "2026-12-26T21:57:34.987Z",
-  "today": "2026-12-26",
+  "updated": "2026-12-26T22:22:35.974Z",
+  "today": "2026-12-27",
   "renew": [
     {
       "id": "cronjob",
       "name": "Токен GitHub для cron-job.org (перевірка щохвилини)",
       "until": "2027-12-18",
       "how": "На GitHub: Settings → Developer settings → Personal access tokens → створити новий токен з доступом Actions (write) до svitlo-vdoma. У cron-job.org: завдання «Світло вдома» → Редагувати → Додатково → заголовок Authorization: Bearer НОВИЙ_ТОКЕН. Без цього перевірки підуть лише через резерв GitHub (раз на 5–15 хв).",
-      "daysLeft": 357
+      "daysLeft": 356
     }
   ],
   "devices": {
@@ -27,15 +27,11 @@
     "devices": 3
   },
   "pushes": {
-    "tgToday": 1,
-    "tgWeek": 56,
+    "tgToday": 0,
+    "tgWeek": 43,
     "today": 0,
-    "week": 174,
+    "week": 147,
     "daily": [
-      [
-        "2026-12-13",
-        0
-      ],
       [
         "2026-12-14",
         0
@@ -87,25 +83,25 @@
       [
         "2026-12-26",
         0
+      ],
+      [
+        "2026-12-27",
+        0
       ]
     ]
   },
   "server": {
-    "runsToday": 1443,
+    "runsToday": 23,
     "failedToday": 0,
     "avgSeconds": 23,
-    "lastRun": "2026-12-26T21:57:15Z"
+    "lastRun": "2026-12-26T22:22:19Z"
   },
   "visits": {
     "lastHour": 0,
-    "today": 8,
-    "week": 77,
+    "today": 0,
+    "week": 60,
     "month": 77,
     "daily": [
-      [
-        "2026-12-13",
-        0
-      ],
       [
         "2026-12-14",
         0
@@ -157,6 +153,10 @@
       [
         "2026-12-26",
         8
+      ],
+      [
+        "2026-12-27",
+        0
       ]
     ],
     "app": 50,
