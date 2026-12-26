@@ -30,7 +30,7 @@ function publishRoles(subs) {
   writeJSON(ROLES_FILE, { updated: new Date().toISOString(), users });
 }
 const loadSubs = () => readJSON(SUBS_FILE, []).map(s => ({ ...s, role: s.role ?? "admin" })); // старі підписки — адміни
-const hello = sub => ({ title: "Сповіщення увімкнено ✅", body: `${sub.address} · черга ${sub.group}. Напишу, щойно графік зміниться, і попереджу перед вимкненням.`, tag: "svitlo-hello" });
+const hello = sub => ({ title: "Сповіщення увімкнено ✅", body: `${sub.address} · черга ${lbl(sub.group)}. Напишу, щойно графік зміниться, і попереджу перед вимкненням.`, tag: "svitlo-hello" });
 const ADDR_MAX_AGE = 7 * 864e5; // список адрес оновлюється раз на тиждень
 const WARN = 15;                // за скільки хвилин попереджати
 const WINDOW = 20;              // запуски йдуть раз на ~5 хв з затримками, тому вікно трохи ширше
@@ -107,6 +107,49 @@ async function fetchDays(cityId, rep, group, today) {
   }
   return days;
 }
+// ---------- Львів (Львівобленерго) ----------
+// Графік на сьогодні й завтра лежить текстом: «Група 6.1. Електроенергії немає з 17:00 до 20:00.»
+// Черги Львова зберігаємо з префіксом "lviv-", щоб не плутати з чергами Шумська.
+const LVIV_URL = "https://api.loe.lviv.ua/api/menus?page=1&type=photo-grafic";
+const LVIV_GROUPS = ["1.1", "1.2", "2.1", "2.2", "3.1", "3.2", "4.1", "4.2", "5.1", "5.2", "6.1", "6.2"].map(g => "lviv-" + g);
+const isLviv = g => String(g ?? "").startsWith("lviv-");
+const lbl = g => isLviv(g) ? String(g).slice(5) + " (Львів)" : String(g);
+async function fetchLviv(today) {
+  const tomorrow = shiftDay(today, 1);
+  let j = null;
+  for (let attempt = 1; attempt <= 3 && !j; attempt++) {
+    try {
+      const r = await fetch(LVIV_URL + "&t=" + Date.now(), { headers: { Accept: "application/json", "User-Agent": "svitlo-vdoma" }, signal: AbortSignal.timeout(30000) });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      j = await r.json();
+    } catch (e) { if (attempt === 3) throw new Error("Львівобленерго: " + e.message); await new Promise(r => setTimeout(r, 2000)); }
+  }
+  const menu = Array.isArray(j) ? j[0] : (j["hydra:member"] ?? [])[0];
+  const items = (menu?.menuItems ?? []).filter(i => i.name === "Today" || i.name === "Tomorrow");
+  if (!menu?.menuItems) throw new Error("Львівобленерго: незнайомий формат відповіді");
+  const out = Object.fromEntries(LVIV_GROUPS.map(g => [g, {}]));
+  for (const it of items) {
+    const text = String(it.rawHtml || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ");
+    const dm = text.match(/на (\d{2})\.(\d{2})\.(\d{4})/);
+    if (!dm) continue;
+    const key = `${dm[3]}-${dm[2]}-${dm[1]}`;
+    if (key !== today && key !== tomorrow) continue;
+    for (const g of LVIV_GROUPS) {
+      const name = g.slice(5).replace(".", "\\.");
+      const m = text.match(new RegExp("Група " + name + "\\.(.*?)(?=Група \\d\\.\\d|$)"));
+      if (!m) continue;
+      const sArr = Array(48).fill("0");
+      for (const [, h1, m1, h2, m2] of m[1].matchAll(/з (\d{1,2}):(\d{2}) до (\d{1,2}):(\d{2})/g)) {
+        const a = +h1 * 2 + (+m1 >= 30 ? 1 : 0), b = +h2 * 2 + (+m2 >= 30 ? 1 : 0) || 48;
+        for (let k = a; k < Math.min(b, 48); k++) sArr[k] = "1";
+      }
+      out[g][key] = sArr.join("");
+    }
+  }
+  // Немає графіка на сьогодні — у Львові сьогодні погодинних вимкнень немає.
+  for (const g of LVIV_GROUPS) if (!out[g][today]) out[g][today] = "0".repeat(48);
+  return out;
+}
 function offRanges(str) {
   const r = []; if (!str) return r;
   for (let s = 0; s < 48; s++) { if (str[s] !== "1") continue; let e = s; while (e < 48 && str[e] === "1") e++; r.push(hm(s) + "–" + (e === 48 ? "24:00" : hm(e))); s = e; }
@@ -147,10 +190,10 @@ function transitions(group, today, days, sent) {
     const delta = j * 30 - nowMin, day = j >= 48 ? tomorrow : today, key = `${day}-${group}-${j % 48}`;
     let k = j; while (k < 96 && seq[k] === to) k++;
     if (from === 0 && (to === 1 || to === 2) && delta > 0 && delta <= WINDOW && !sent[key + "-warn"])
-      out.push([key + "-warn", { title: to === 1 ? `Через ${delta} хв вимкнення світла` : `Через ${delta} хв можливе вимкнення`, body: `${to === 1 ? "О" : "З"} ${hm(j % 48)} за графіком · черга ${group}`, tag: "svitlo-soon" }]);
+      out.push([key + "-warn", { title: to === 1 ? `Через ${delta} хв вимкнення світла` : `Через ${delta} хв можливе вимкнення`, body: `${to === 1 ? "О" : "З"} ${hm(j % 48)} за графіком · черга ${lbl(group)}`, tag: "svitlo-soon" }]);
     if (delta <= 0 && delta > -WINDOW && !sent[key + "-at"]) {
-      if (to === 1) out.push([key + "-at", { title: "Світло вимкнули", body: `За графіком до ${k >= 96 ? "кінця доби" : hm(k % 48)} · черга ${group}`, tag: "svitlo-now" }]);
-      if (to === 0) out.push([key + "-at", { title: "Світло увімкнули", body: `За графіком · черга ${group}`, tag: "svitlo-now" }]);
+      if (to === 1) out.push([key + "-at", { title: "Світло вимкнули", body: `За графіком до ${k >= 96 ? "кінця доби" : hm(k % 48)} · черга ${lbl(group)}`, tag: "svitlo-now" }]);
+      if (to === 0) out.push([key + "-at", { title: "Світло увімкнули", body: `За графіком · черга ${lbl(group)}`, tag: "svitlo-now" }]);
     }
   }
   return out;
@@ -378,17 +421,25 @@ async function check() {
   const sent = Object.fromEntries(Object.entries(prev?.sent ?? {}).filter(([k]) => k.slice(0, 10) >= shiftDay(today, -1)));
   const groups = {};
   let changedAny = false, gone = [];
-  for (const [g, rep] of Object.entries(reps).sort()) {
+  // Львів: одна відповідь на всі черги. Щохвилини — якщо хтось його вибрав, інакше раз на 10 хв (для сторінки).
+  const lvivUsed = [...everyone, ...tgAll].some(s => isLviv(s.group));
+  let lviv = null, lvivErr = null;
+  const lvivDue = lvivUsed || !prevGroups["lviv-1.1"] || new Date().getUTCMinutes() % 10 === 0;
+  if (lvivDue) { try { lviv = await fetchLviv(today); } catch (e) { lvivErr = e; } }
+  const entries = [...Object.entries(reps).sort(), ...LVIV_GROUPS.map(g => [g, { lviv: true }])];
+  for (const [g, rep] of entries) {
     let days;
     let ver = {};
+    if (rep.lviv && !lvivDue) { groups[g] = prevGroups[g]; continue; }
     try {
-      days = await fetchDays(addr.cityId, rep, g, today);
+      if (rep.lviv && lvivErr) throw lvivErr;
+      days = rep.lviv ? { ...lviv[g] } : await fetchDays(addr.cityId, rep, g, today);
       for (const k of Object.keys(days)) if (k[0] === "@") { ver[k.slice(1)] = days[k]; delete days[k]; }
-    } catch (e) { console.log("Черга", g, e.message); errors.push(`черга ${g}: ${e.message}`); days = prevGroups[g]?.days ?? {}; ver = prevGroups[g]?.ver ?? {}; }
+    } catch (e) { console.log("Черга", g, e.message); if (!rep.lviv || g === LVIV_GROUPS[0]) errors.push(rep.lviv ? e.message : `черга ${g}: ${e.message}`); days = prevGroups[g]?.days ?? {}; ver = prevGroups[g]?.ver ?? {}; }
     const pd = prevGroups[g]?.days ?? {}, pv = prevGroups[g]?.ver ?? {};
     // Сервер обленерго іноді кілька хвилин віддає то нову, то стару версію графіка.
     // Старішу за вже бачену версію ігноруємо, щоб не слати «Графік оновився» туди-сюди.
-    for (const k of [today, tomorrow]) {
+    for (const k of rep.lviv ? [] : [today, tomorrow]) {
       if (pd[k] && pv[k] && (!ver[k] || ver[k] < pv[k])) {
         if (days[k] !== pd[k]) console.log("Черга", g, k, "сервер віддав старішу версію", ver[k] ?? "(немає)", "<", pv[k], "— ігнорую");
         days[k] = pd[k]; ver[k] = pv[k];
@@ -413,7 +464,7 @@ async function check() {
       if (changed.includes("today")) lines.push("Сьогодні: " + (offRanges(days[today]).join(", ") || "без вимкнень"));
       if (changed.some(c => c.startsWith("tomorrow"))) lines.push("Завтра: " + (offRanges(days[tomorrow]).join(", ") || "без вимкнень"));
       console.log("Черга", g, "графік змінився:", changed.join(", "));
-      gone.push(...await notify({ title: changed.length === 1 && changed[0] === "tomorrow-new" ? "Опубліковано графік на завтра" : "Графік оновився", body: lines.join("\n") + `\nЧерга ${g}`, tag: "svitlo-change", sched }));
+      gone.push(...await notify({ title: changed.length === 1 && changed[0] === "tomorrow-new" ? "Опубліковано графік на завтра" : "Графік оновився", body: lines.join("\n") + `\nЧерга ${lbl(g)}`, tag: "svitlo-change", sched }));
     }
     for (const [key, msg] of transitions(g, today, days, sent)) { console.log("Черга", g, msg.title); gone.push(...await notify({ ...msg, sched })); sent[key] = new Date().toISOString(); }
   }
