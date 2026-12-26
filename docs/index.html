@@ -107,10 +107,19 @@ code{display:block;font-size:11px;word-break:break-all;color:var(--muted);margin
   <div class="addr" id="addr">Завантажую графік…</div>
   <button class="addrbtn" id="addrBtn" aria-expanded="false">📍 <span id="addrLabel">Адреса</span> · змінити</button>
   <div class="picker" id="picker" hidden>
-    <label for="selStreet">Вулиця (Шумськ)</label>
-    <select id="selStreet"></select>
-    <label for="selHouse">Будинок</label>
-    <select id="selHouse"></select>
+    <label for="selCity">Місто</label>
+    <select id="selCity"><option value="shumsk">Шумськ (Тернопільобленерго)</option><option value="lviv">Львів (Львівобленерго)</option></select>
+    <div id="pShumsk">
+      <label for="selStreet">Вулиця</label>
+      <select id="selStreet"></select>
+      <label for="selHouse">Будинок</label>
+      <select id="selHouse"></select>
+    </div>
+    <div id="pLviv" hidden>
+      <label for="selLvGroup">Черга</label>
+      <select id="selLvGroup"><option value="lviv-1.1">1.1</option><option value="lviv-1.2">1.2</option><option value="lviv-2.1">2.1</option><option value="lviv-2.2">2.2</option><option value="lviv-3.1">3.1</option><option value="lviv-3.2">3.2</option><option value="lviv-4.1">4.1</option><option value="lviv-4.2">4.2</option><option value="lviv-5.1">5.1</option><option value="lviv-5.2">5.2</option><option value="lviv-6.1">6.1</option><option value="lviv-6.2">6.2</option></select>
+      <p class="id"><a href="https://poweron.loe.lviv.ua/shedule-off" target="_blank" rel="noopener">Дізнатися свою чергу за адресою</a> на сайті Львівобленерго.</p>
+    </div>
     <div class="row"><button class="btn" id="saveAddr">Зберегти</button><button class="btn q" id="cancelAddr">Скасувати</button></div>
   </div>
   <div class="picker" id="acct" hidden></div>
@@ -179,8 +188,11 @@ function defaultPlace() {
   return st && h ? { streetId: st.id, street: st.name, house: h[0], group: h[1] } : null;
 }
 // Черга береться зі свіжого списку адрес, на випадок якщо обленерго її змінить.
+const isLviv = g => String(g ?? "").startsWith("lviv-");
+const gLabel = g => isLviv(g) ? String(g).slice(5) : (g ?? "—");
 function currentPlace() {
   const p = place ?? defaultPlace();
+  if (p && isLviv(p.group)) return p;
   if (p && addrs) { const h = addrs.streets.find(s => String(s.id) === String(p.streetId))?.houses.find(x => x[0] === p.house); if (h) p.group = h[1]; }
   return p;
 }
@@ -191,8 +203,8 @@ function render() {
   $("tToday").setAttribute("aria-pressed", day === "today"); $("tTomorrow").setAttribute("aria-pressed", day === "tomorrow");
   if (!data) return;
   const p = currentPlace(), g = p?.group ?? data.defaultGroup ?? data.group;
-  $("addrLabel").textContent = p ? `${shortStreet(p.street)} ${p.house}` : "Адреса";
-  $("addr").textContent = `${data.city ?? "Шумськ"} · черга ${g ?? "—"}`;
+  $("addrLabel").textContent = p ? (isLviv(g) ? "Львів" : `${shortStreet(p.street)} ${p.house}`) : "Адреса";
+  $("addr").textContent = `${isLviv(g) ? "Львів" : data.city ?? "Шумськ"} · черга ${gLabel(g)}`;
   const gd = data.groups ? data.groups[g] : { days: data.days, updated: data.updated };
   const a = gd?.days?.[today], b = gd?.days?.[tomorrow];
   const seq = [...(a ? a.split("").map(Number) : Array(48).fill(null)), ...(b ? b.split("").map(Number) : Array(48).fill(null))];
@@ -262,25 +274,33 @@ function fillHouses() {
   const st = addrs?.streets.find(s => String(s.id) === $("selStreet").value);
   $("selHouse").innerHTML = (st?.houses ?? []).map(([h, g]) => `<option value="${esc(h)}"${g ? "" : " disabled"}>${esc(h)}${g ? " · черга " + esc(g) : " · не входить у графік"}</option>`).join("");
 }
+function showCity() { const lv = $("selCity").value === "lviv"; $("pLviv").hidden = !lv; $("pShumsk").hidden = lv; }
+$("selCity").onchange = showCity;
 $("addrBtn").onclick = () => {
   if (!addrs) { alertNoAddr(); return; }
-  const p = currentPlace(), pk = $("picker");
+  const p = currentPlace(), pk = $("picker"), lv = isLviv(p?.group);
   $("selStreet").innerHTML = addrs.streets.map(s => `<option value="${esc(s.id)}">${esc(shortStreet(s.name))}</option>`).join("");
-  if (p) $("selStreet").value = String(p.streetId);
-  fillHouses(); if (p) $("selHouse").value = p.house;
+  if (p && !lv) $("selStreet").value = String(p.streetId);
+  fillHouses(); if (p && !lv) $("selHouse").value = p.house;
+  $("selCity").value = lv ? "lviv" : "shumsk"; if (lv) $("selLvGroup").value = p.group; showCity();
   pk.hidden = false; $("addrBtn").setAttribute("aria-expanded", "true");
 };
 function alertNoAddr() { $("addrLabel").textContent = "список адрес ще завантажується…"; }
 $("selStreet").onchange = fillHouses;
 $("cancelAddr").onclick = () => { $("picker").hidden = true; $("addrBtn").setAttribute("aria-expanded", "false"); };
 $("saveAddr").onclick = () => {
-  const st = addrs.streets.find(s => String(s.id) === $("selStreet").value), h = st?.houses.find(x => x[0] === $("selHouse").value);
-  if (!st || !h || !h[1]) return;
   const old = currentPlace();
-  place = { streetId: st.id, street: st.name, house: h[0], group: h[1] };
+  if ($("selCity").value === "lviv") {
+    const g = $("selLvGroup").value;
+    place = { streetId: -1, street: "Львів", house: "черга " + g.slice(5), group: g };
+  } else {
+    const st = addrs.streets.find(s => String(s.id) === $("selStreet").value), h = st?.houses.find(x => x[0] === $("selHouse").value);
+    if (!st || !h || !h[1]) return;
+    place = { streetId: st.id, street: st.name, house: h[0], group: h[1] };
+  }
   try { localStorage.setItem("svitlo-addr", JSON.stringify(place)); } catch {}
   $("picker").hidden = true; $("addrBtn").setAttribute("aria-expanded", "false");
-  if (!old || String(old.streetId) !== String(place.streetId) || old.house !== place.house) { sent = false; try { localStorage.removeItem("svitlo-sent"); } catch {} addrChanged = true; }
+  if (!old || String(old.streetId) !== String(place.streetId) || old.house !== place.house || old.group !== place.group) { sent = false; try { localStorage.removeItem("svitlo-sent"); } catch {} addrChanged = true; }
   if (A.state.user) A.saveAddress(place).catch(() => {}); // адреса зберігається в акаунті: сервер і бот беруть чергу звідти
   render(); notifUI();
 };
@@ -386,7 +406,7 @@ A.onChange(st => {
   if (st.user) {
     const pa = st.profile?.address;
     if (pa?.streetId && pa.house) {
-      if (!place || String(place.streetId) !== String(pa.streetId) || place.house !== pa.house) { place = { ...pa }; try { localStorage.setItem("svitlo-addr", JSON.stringify(place)); } catch {} render(); }
+      if (!place || String(place.streetId) !== String(pa.streetId) || place.house !== pa.house || (isLviv(pa.group) && place.group !== pa.group)) { place = { ...pa }; try { localStorage.setItem("svitlo-addr", JSON.stringify(place)); } catch {} render(); }
     } else { const p = currentPlace(); if (p) A.saveAddress(p).catch(() => {}); }
   }
   accUI(); notifUI().catch(() => {});
