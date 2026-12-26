@@ -54,6 +54,10 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--gray);font-weight:600}
 .kv:first-of-type{border-top:0}
 .kv span{color:var(--gray)}
 .warn{color:#FFB340}
+.pop{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;padding:20px;z-index:50}
+.pop>div{background:#1e2140;color:inherit;border-radius:16px;max-width:460px;width:100%;padding:20px;max-height:85vh;overflow:auto}
+.pop h3{margin:0 0 10px}.pop .it{margin:12px 0;padding:12px;border-radius:12px;background:#ffffff10}.pop .it b{display:block;margin-bottom:4px}
+.pop .soon{color:#ffb35c}.pop .late{color:#ff6b6b}
 </style>
 </head>
 <body>
@@ -186,6 +190,16 @@ async function loadStats() {
   h += `<h3>Сповіщення</h3><div class="tiles">${tile(pu?.today ?? 0, "пушів сьогодні")}${tile(pu?.week ?? 0, "пушів за 7 днів")}${tile(pu?.tgToday ?? 0, "у Telegram сьогодні")}${tile(pu?.tgWeek ?? 0, "у Telegram за 7 днів")}</div>`;
   h += `<h3>Пристрої</h3>${kv("Усього", dv.total)}${kv("Супер-адміни / адміни", `${dv.super} / ${dv.admins}`)}${kv("Преміум", dv.premium ?? 0)}${kv("Користувачі без сповіщень", dv.users)}${kv("iPhone / Android", `${dv.iphone} / ${dv.android}`)}`;
   if (st.accounts) h += `<h3>Акаунти</h3>${kv("Усього", st.accounts.total)}${kv("⭐ Преміум", st.accounts.premium)}${kv("Адміни", st.accounts.admins)}${kv("Звичайні", st.accounts.users)}${kv("Пристроїв в акаунтах", st.accounts.devices)}`;
+  const rn = st.renew ?? [];
+  const dd = r => r.daysLeft < 0 ? `<b class="late">закінчився</b>` : `${r.until.split("-").reverse().join(".")} · ${r.daysLeft} дн.`;
+  if (rn.length) h += `<h3>Що треба поновлювати</h3>${rn.map(r => kv(esc(r.name), dd(r))).join("")}`;
+  const due = rn.filter(r => r.daysLeft <= 30);
+  if (due.length && sessionStorage.getItem("renew-seen") !== due.map(r => r.id + r.daysLeft).join()) {
+    const pop = document.createElement("div"); pop.className = "pop";
+    pop.innerHTML = `<div role="dialog" aria-modal="true"><h3>⏰ Пора поновити</h3>${due.map(r => `<div class="it"><b>${esc(r.name)}</b><span class="${r.daysLeft < 0 ? "late" : "soon"}">${r.daysLeft < 0 ? "Термін закінчився " + (-r.daysLeft) + " дн. тому" : r.daysLeft === 0 ? "Закінчується сьогодні" : "Закінчується через " + r.daysLeft + " дн., " + r.until.split("-").reverse().join(".")}</span><p>${esc(r.how)}</p></div>`).join("")}<button class="btn" id="popOk">Зрозуміло</button></div>`;
+    document.body.append(pop);
+    $("popOk").onclick = () => { sessionStorage.setItem("renew-seen", due.map(r => r.id + r.daysLeft).join()); pop.remove(); };
+  }
   if (sv) h += `<h3>Сервер</h3>${kv("Перевірок сьогодні", sv.runsToday)}${kv("З помилкою", sv.failedToday)}${kv("Середня тривалість", sv.avgSeconds != null ? sv.avgSeconds + " с" : "—")}${kv("Остання перевірка", hm(sv.lastRun))}`;
   h += `<p class="meta">Статистика оновлена о ${hm(st.updated)}. Відвідувачі рахуються без cookie: одна людина протягом кількох годин — один відвідувач.</p>`;
   $("stats").innerHTML = h;
